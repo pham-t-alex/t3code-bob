@@ -2,13 +2,16 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { readBobUsage, readBobUsageLimits } from "./usage.ts";
+import { BobSettings } from "../settings.ts";
+import { bobAllowance, bobAllowancePeriod, readBobUsage, readBobUsageLimits } from "./usage.ts";
 
 // Bob 2.1's columns for the two tables the reader reads (schema version 18).
 const BOB_SCHEMA = [
@@ -127,29 +130,71 @@ describe("readBobUsage", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("measures the US Eastern calendar month's spend against the allowance", () =>
+  it.effect("measures the spend since the last reset, 00:00 UTC on the 1st by default", () =>
     Effect.gen(function* () {
-      // 22:00 on Nov 30 in New York, already December in UTC. Nov 1 2026 is also when US
-      // daylight time ends, so November starts at 04:00Z and December at 05:00Z.
-      const now = Date.UTC(2026, 11, 1, 3);
       const filename = yield* writeDatabase([
         ...BOB_SCHEMA,
         task("root", null, 1.75, Date.UTC(2026, 11, 1, 2)),
-        message("october", "root", "assistant", Date.UTC(2026, 10, 1, 3, 30), 1),
+        message("october", "root", "assistant", Date.UTC(2026, 9, 31, 23, 30), 1),
         message("mid-month", "root", "assistant", Date.UTC(2026, 10, 15), 0.5),
-        message("late", "root", "assistant", Date.UTC(2026, 11, 1, 2), 0.25),
+        message("late", "root", "assistant", Date.UTC(2026, 10, 30, 23), 0.25),
       ]);
-      const limits = yield* readBobUsageLimits(filename, 3, now);
+      const defaults = bobAllowance({ monthlyBobcoinLimit: "3" });
+      assert.isDefined(defaults);
+      const limits = yield* readBobUsageLimits(filename, defaults, Date.UTC(2026, 10, 30, 23, 30));
       assert.deepEqual(limits.windows, [
         {
           id: "monthly",
           kind: "monthly",
           label: "Monthly",
           usedPercent: 25,
-          resetsAt: "2026-12-01T05:00:00.000Z",
-          windowDurationMins: 30 * 24 * 60 + 60,
+          resetsAt: "2026-12-01T00:00:00.000Z",
+          windowDurationMins: 30 * 24 * 60,
         },
       ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("follows the configured reset day, time and time zone", () =>
+    Effect.gen(function* () {
+      const allowance = bobAllowance({
+        monthlyBobcoinLimit: "3",
+        allowanceResetDay: "31",
+        allowanceResetTime: "09:30",
+        allowanceResetTimeZone: "America/New_York",
+      });
+      assert.isDefined(allowance);
+      const zone = DateTime.zoneMakeNamedUnsafe("America/New_York");
+      const iso = (nowMs: number) => {
+        const { start, end } = bobAllowancePeriod(allowance, zone, nowMs);
+        return [DateTime.formatIso(start), DateTime.formatIso(end)];
+      };
+      // November has 30 days, so it resets on the 30th; New York is UTC-5 then.
+      assert.deepEqual(iso(Date.UTC(2026, 10, 30, 14, 29)), [
+        "2026-10-31T13:30:00.000Z",
+        "2026-11-30T14:30:00.000Z",
+      ]);
+      assert.deepEqual(iso(Date.UTC(2026, 10, 30, 14, 30)), [
+        "2026-11-30T14:30:00.000Z",
+        "2026-12-31T14:30:00.000Z",
+      ]);
+
+      const filename = yield* writeDatabase(BOB_SCHEMA);
+      for (const resetTimeZone of ["Mars/Olympus", "GMT+9999"]) {
+        const unknownZone = yield* readBobUsageLimits(
+          filename,
+          { ...allowance, resetTimeZone },
+          Date.UTC(2026, 10, 30),
+        );
+        assert.equal(unknownZone.unavailable?.reason, "probeFailed");
+      }
+      const decodes = Schema.is(BobSettings);
+      assert.deepEqual(
+        ["+05:30", "Etc/GMT+5", "+05:99", "+oops+05:30"].map((zone) =>
+          decodes({ enabled: true, binaryPath: "bob", allowanceResetTimeZone: zone }),
+        ),
+        [true, true, false, false],
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

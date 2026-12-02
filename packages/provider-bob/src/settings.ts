@@ -26,13 +26,49 @@ export const BobSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Monthly Bobcoin limit",
         description:
-          "Your monthly Bobcoin allowance. Usage limits then show how much of it Bob has used this month on this computer. Resets on the 1st, US Eastern time.",
+          "Your monthly Bobcoin allowance. Usage limits then show how much of it Bob has used since the last reset, added up across connected computers. Set the same allowance and reset on each computer.",
         providerSettingsForm: { placeholder: "None", clearWhenEmpty: "omit" },
+      }),
+    ),
+    allowanceResetDay: Schema.optionalKey(
+      TrimmedString.check(Schema.isPattern(/^([1-9]|[12]\d|3[01])$/)),
+    ).pipe(
+      Schema.annotateKey({
+        title: "Allowance reset day",
+        description:
+          "Day of the month the allowance resets. A shorter month resets on its last day.",
+        providerSettingsForm: { placeholder: "1", clearWhenEmpty: "omit" },
+      }),
+    ),
+    allowanceResetTime: Schema.optionalKey(
+      TrimmedString.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+    ).pipe(
+      Schema.annotateKey({
+        title: "Allowance reset time",
+        description: "24-hour time of day the allowance resets, as HH:MM.",
+        providerSettingsForm: { placeholder: "00:00", clearWhenEmpty: "omit" },
+      }),
+    ),
+    allowanceResetTimeZone: Schema.optionalKey(
+      TrimmedString.check(
+        Schema.isPattern(/^(?:[+-](?:[01]\d|2[0-3]):[0-5]\d|[A-Za-z][\w+\-/]*)$/),
+      ),
+    ).pipe(
+      Schema.annotateKey({
+        title: "Allowance reset time zone",
+        description: "Time zone of the reset time, such as UTC, America/New_York or +05:30.",
+        providerSettingsForm: { placeholder: "UTC", clearWhenEmpty: "omit" },
       }),
     ),
   },
   {
-    order: ["binaryPath", "monthlyBobcoinLimit"],
+    order: [
+      "binaryPath",
+      "monthlyBobcoinLimit",
+      "allowanceResetDay",
+      "allowanceResetTime",
+      "allowanceResetTimeZone",
+    ],
   },
 );
 export type BobSettings = typeof BobSettings.Type;

@@ -10,6 +10,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -161,23 +162,87 @@ export const bobUsageReader: ProviderUsageReader<BobSettings, BobUsageReaderEnv>
   }),
 };
 
-// IBM resets the allowance on the 1st of each month; US Eastern is close enough for its users.
-const BOB_ALLOWANCE_ZONE = DateTime.zoneMakeNamedUnsafe("America/New_York");
-
 export const bobDatabasePath = (path: Path.Path, home: string) =>
   path.join(home, ".bob", "db", "bob.db");
 
-/** The month's Bobcoin spend in `bob.db` against the user's allowance, as a monthly window. */
+export interface BobAllowance {
+  readonly bobcoins: number;
+  readonly resetDay: number;
+  readonly resetHours: number;
+  readonly resetMinutes: number;
+  readonly resetTimeZone: string;
+}
+
+/** The allowance in Bob's settings; IBM resets it at 00:00 UTC on the 1st unless set otherwise. */
+export function bobAllowance(
+  settings: Pick<
+    BobSettings,
+    "monthlyBobcoinLimit" | "allowanceResetDay" | "allowanceResetTime" | "allowanceResetTimeZone"
+  >,
+): BobAllowance | undefined {
+  const bobcoins = Number(settings.monthlyBobcoinLimit);
+  if (!(bobcoins > 0)) return undefined;
+  const [hours = 0, minutes = 0] = (settings.allowanceResetTime ?? "00:00").split(":").map(Number);
+  return {
+    bobcoins,
+    resetDay: Number(settings.allowanceResetDay ?? 1),
+    resetHours: hours,
+    resetMinutes: minutes,
+    resetTimeZone: settings.allowanceResetTimeZone || "UTC",
+  };
+}
+
+/** The current allowance period: the latest reset at or before `nowMs`, and the next one. */
+export function bobAllowancePeriod(
+  allowance: BobAllowance,
+  zone: DateTime.TimeZone,
+  nowMs: number,
+): { readonly start: DateTime.Zoned; readonly end: DateTime.Zoned } {
+  const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: zone });
+  const { year, month } = DateTime.toParts(now);
+  // `offset` counts months from now's month; a shorter month resets on its last day.
+  const resetAt = (offset: number) => {
+    const first = DateTime.add(DateTime.makeUnsafe({ year, month, day: 1 }), { months: offset });
+    const lastDay = DateTime.getPart(DateTime.endOf(first, "month"), "day");
+    return DateTime.makeZonedUnsafe(
+      {
+        year: DateTime.getPart(first, "year"),
+        month: DateTime.getPart(first, "month"),
+        day: Math.min(allowance.resetDay, lastDay),
+        hour: allowance.resetHours,
+        minute: allowance.resetMinutes,
+      },
+      { timeZone: zone, adjustForTimeZone: true },
+    );
+  };
+  const offset = DateTime.toEpochMillis(resetAt(0)) > nowMs ? -1 : 0;
+  return { start: resetAt(offset), end: resetAt(offset + 1) };
+}
+
+/** The period's Bobcoin spend in `bob.db` against the user's allowance, as a monthly window. */
 export const readBobUsageLimits = Effect.fn("readBobUsageLimits")(function* (
   databasePath: string,
-  monthlyBobcoins: number,
+  allowance: BobAllowance,
   nowMs: number,
 ): Effect.fn.Return<ServerProviderUsageLimits, never, FileSystem.FileSystem> {
-  const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: BOB_ALLOWANCE_ZONE });
-  const monthStart = DateTime.startOf(now, "month");
-  const nextMonth = DateTime.add(monthStart, { months: 1 });
-  const checkedAt = DateTime.formatIso(now);
-  const result = yield* readBobUsage(databasePath, DateTime.toEpochMillis(monthStart));
+  const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+  // Effect reads offsets inside names too (`GMT+9999`), so only a bare ±HH:MM is an offset.
+  const zone = Option.getOrUndefined(
+    /^[+-]/.test(allowance.resetTimeZone)
+      ? DateTime.zoneFromString(allowance.resetTimeZone)
+      : DateTime.zoneMakeNamed(allowance.resetTimeZone),
+  );
+  if (zone === undefined) {
+    return makeUnavailableUsageLimits({
+      checkedAt,
+      reason: "probeFailed",
+      message: `IBM Bob's allowance reset time zone "${allowance.resetTimeZone}" is not a known time zone.`,
+    });
+  }
+  const { start, end } = bobAllowancePeriod(allowance, zone, nowMs);
+  const startMs = DateTime.toEpochMillis(start);
+  const endMs = DateTime.toEpochMillis(end);
+  const result = yield* readBobUsage(databasePath, startMs);
   if (result.error) {
     return makeUnavailableUsageLimits({
       checkedAt,
@@ -186,21 +251,23 @@ export const readBobUsageLimits = Effect.fn("readBobUsageLimits")(function* (
     });
   }
   const spent = result.records
-    .filter((record) => record.timestampMs < DateTime.toEpochMillis(nextMonth))
+    .filter((record) => record.timestampMs < endMs)
     .reduce((sum, record) => sum + (record.reportedCostUsd ?? 0) / USD_PER_BOBCOIN, 0);
-  return makeUsageLimits({
-    checkedAt,
-    windows: [
-      {
-        id: "monthly",
-        kind: "monthly",
-        label: "Monthly",
-        usedPercent: clampPercent((spent / monthlyBobcoins) * 100),
-        resetsAt: DateTime.formatIso(nextMonth),
-        windowDurationMins: Math.round(
-          (DateTime.toEpochMillis(nextMonth) - DateTime.toEpochMillis(monthStart)) / 60_000,
-        ),
-      },
-    ],
-  });
+  return {
+    // `bob.db` holds this machine's spend only, and Bob names no account to tell machines apart by.
+    perMachine: true,
+    ...makeUsageLimits({
+      checkedAt,
+      windows: [
+        {
+          id: "monthly",
+          kind: "monthly",
+          label: "Monthly",
+          usedPercent: clampPercent((spent / allowance.bobcoins) * 100),
+          resetsAt: DateTime.formatIso(end),
+          windowDurationMins: Math.round((endMs - startMs) / 60_000),
+        },
+      ],
+    }),
+  };
 });

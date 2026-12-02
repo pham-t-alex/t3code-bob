@@ -32,6 +32,7 @@ import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textG
 import { BobSettings } from "../settings.ts";
 import { type BobAdapterV2DriverEnv, makeBobAdapterV2Driver } from "./adapter.ts";
 import {
+  bobAllowance,
   bobDatabasePath,
   bobUsageReader,
   type BobUsageReaderEnv,
@@ -120,7 +121,7 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
         ? "authenticated"
         : "unknown",
     );
-    const monthlyBobcoins = Number(effectiveConfig.monthlyBobcoinLimit);
+    const allowance = bobAllowance(effectiveConfig);
     const homeDirectory = yield* HostProcess.HomeDirectory;
     const path = yield* Path.Path;
     const databasePath = bobDatabasePath(path, homeDirectory);
@@ -141,9 +142,9 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
           )
         : Effect.succeed(draft);
     const withMonthlyLimit = (draft: ServerProviderDraft) =>
-      effectiveConfig.enabled && monthlyBobcoins > 0
+      effectiveConfig.enabled && allowance !== undefined
         ? Clock.currentTimeMillis.pipe(
-            Effect.flatMap((nowMs) => readBobUsageLimits(databasePath, monthlyBobcoins, nowMs)),
+            Effect.flatMap((nowMs) => readBobUsageLimits(databasePath, allowance, nowMs)),
             Effect.map((usageLimits) => ({ ...draft, usageLimits })),
             Effect.provideService(FileSystem.FileSystem, fileSystem),
           )

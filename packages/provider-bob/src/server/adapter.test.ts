@@ -73,6 +73,7 @@ const runBobSession = (options: {
   readonly savedMode?: string;
   /** Gives the session a task row in `bob.db`, which each prompt updates. */
   readonly withTask?: boolean;
+  readonly failFirstPrompt?: boolean;
 }) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -112,6 +113,9 @@ const runBobSession = (options: {
                   env: {
                     T3_BOB_MOCK_EVENT_LOG: logPath,
                     ...(options.withTask === true ? { T3_BOB_MOCK_DATABASE: databasePath } : {}),
+                    ...(options.failFirstPrompt === true
+                      ? { T3_BOB_MOCK_FAIL_FIRST_PROMPT: "1" }
+                      : {}),
                     ...(options.savedMode === undefined
                       ? {}
                       : { T3_BOB_MOCK_SAVED_MODE: options.savedMode }),
@@ -146,6 +150,7 @@ const runBobSession = (options: {
     const now = yield* DateTime.now;
     const contextTokens: Array<readonly [used: number, max: number | undefined] | undefined> = [];
     const failures: Array<string> = [];
+    const turnFailures: Array<string | null> = [];
     for (const [index, pick] of options.picks.entries()) {
       const ordinal = index + 1;
       const suffix = `${threadId}:${ordinal}`;
@@ -200,6 +205,11 @@ const runBobSession = (options: {
       contextTokens.push(
         yield* runtime.events.pipe(
           Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.tap((event) =>
+            Effect.sync(() => {
+              if (event.type === "turn.terminal") turnFailures.push(event.failure?.message ?? null);
+            }),
+          ),
           Stream.runFold(
             (): readonly [number, number | undefined] | undefined => undefined,
             (tokens, event) => {
@@ -215,7 +225,7 @@ const runBobSession = (options: {
       .split("\n")
       .filter((line) => line.trim().length > 0)
       .map((line) => decodeFixtureEvent(line));
-    return { wire, contextTokens, failures };
+    return { wire, contextTokens, failures, turnFailures };
   }).pipe(Effect.scoped, Effect.provide(layerTest));
 
 describe("Bob modes", () => {
@@ -277,6 +287,24 @@ describe("Bob context usage", () => {
       // No database, as before Bob's first task: the row stays empty.
       const withoutTask = yield* runBobSession({ picks: [undefined] });
       assert.deepEqual(withoutTask.contextTokens, [undefined]);
+    }),
+  );
+});
+
+describe("Bob prompt errors", () => {
+  it.live("shows Bob's error and keeps the thread usable for the next prompt", () =>
+    Effect.gen(function* () {
+      const { wire, failures, turnFailures } = yield* runBobSession({
+        picks: [undefined, undefined],
+        failFirstPrompt: true,
+      });
+      assert.deepEqual(failures, []);
+      assert.deepEqual(turnFailures, ["Bob could not reach its model service.", null]);
+      assert.deepEqual(wire, [
+        { event: "session/new" },
+        { event: "prompt", mode: "agent" },
+        { event: "prompt", mode: "agent" },
+      ]);
     }),
   );
 });
