@@ -399,6 +399,54 @@ describe("pools", () => {
     expect(collectLimitAccounts(input)).toHaveLength(1);
   });
 
+  it("adds up each machine's latest per-machine use of the current period, never twice for one machine", () => {
+    const bob = (
+      usedPercent: number,
+      options: { instanceId?: string; at?: string; resetsAt?: string } = {},
+    ) =>
+      provider({
+        driver: ProviderDriverKind.make("bob"),
+        instanceId: ProviderInstanceId.make(options.instanceId ?? "bob"),
+        usageLimits: {
+          checkedAt: options.at ?? checkedAt,
+          perMachine: true,
+          windows: [
+            {
+              ...window,
+              id: "monthly",
+              kind: "monthly",
+              usedPercent,
+              resetsAt: options.resetsAt ?? window.resetsAt,
+            },
+          ],
+        },
+      });
+    const sum = (a: readonly ServerProvider[], b: readonly ServerProvider[]) => {
+      const accounts = collectLimitAccounts(
+        new Map([
+          [EnvironmentId.make("env-a"), { ...laptop, serverConfig: { providers: a } }],
+          [
+            EnvironmentId.make("env-b"),
+            { entry: { target: { label: "VM" } }, serverConfig: { providers: b } },
+          ],
+        ]),
+      );
+      expect(accounts).toHaveLength(1);
+      expect(accounts[0]?.environments.map((environment) => environment.label)).toEqual([
+        "Laptop",
+        "VM",
+      ]);
+      return accounts[0]?.limits.windows[0]?.usedPercent;
+    };
+    // Two instances on one machine read the same spend.
+    expect(sum([bob(10), bob(10, { instanceId: "bob-api-key" })], [bob(25)])).toBe(35);
+    const newer = "2026-09-03T11:30:00.000Z";
+    expect(sum([bob(10)], [bob(20), bob(25, { instanceId: "bob-api-key", at: newer })])).toBe(35);
+    // A machine that has not read the new period yet adds nothing to it.
+    const nextPeriod = { at: newer, resetsAt: "2026-10-03T14:00:00.000Z" };
+    expect(sum([bob(80)], [bob(2, nextPeriod)])).toBe(2);
+  });
+
   it("merges a local Antigravity login with its hub account by Google account fingerprint", () => {
     const antigravity = ProviderDriverKind.make("antigravity");
     const local = provider({

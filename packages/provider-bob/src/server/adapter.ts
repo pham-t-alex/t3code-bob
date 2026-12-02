@@ -7,6 +7,7 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as EffectAcpErrors from "effect-acp/errors";
 
 import {
   AcpProviderCapabilitiesV2,
@@ -19,6 +20,7 @@ import {
   type ProviderAdapterDriver,
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -41,6 +43,21 @@ import { withBobContextUsage } from "./contextUsage.ts";
 
 const BOB_PROVIDER = ProviderDriverKind.make("bob");
 const DEFAULT_BOB_SETTINGS = Schema.decodeSync(BobSettings)({});
+const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
+
+/**
+ * Bob's prompt errors say what went wrong, but T3 hides agent error text by default and
+ * shows only "Provider turn failed.", so show Bob's own message (bounded and redacted).
+ */
+function bobPromptFailure(cause: unknown) {
+  return makeProviderFailure({
+    cause,
+    ...(isAcpRequestError(cause) && cause.errorMessage.trim()
+      ? { message: cause.errorMessage, code: String(cause.code) }
+      : {}),
+    class: "provider_error",
+  });
+}
 
 /** Reports what each Bob session start learned about sign-in. */
 export interface BobSignInObserver {
@@ -95,6 +112,7 @@ export function makeBobAcpAdapterFlavor(options: BobAdapterV2Options): AcpAdapte
     requiresSignIn: (cause) =>
       isBobAuthRequired(cause) || bobSetupRefusal(cause) !== undefined || isBobModeRefusal(cause),
     permissionDisposition: bobPermissionDisposition,
+    promptFailure: bobPromptFailure,
     // Bob has no model choice (`session/set_model` is unsupported); its selection carries the mode.
     applyModelSelection: ({ runtime, modelSelection }) =>
       applyBobMode(options.instanceId, runtime, modelSelection),
