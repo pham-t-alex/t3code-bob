@@ -279,6 +279,80 @@ describe("mergeUsage", () => {
     ]);
   });
 
+  it("identifies an environment reporting a newer contract version", () => {
+    const merged = mergeUsage(
+      [
+        environment(
+          "env-a",
+          summary(
+            [bucket()],
+            [{ provider: "claude", hostId: "mac", homePath: "/a" }],
+            USAGE_CONTRACT_VERSION + 1,
+          ),
+        ),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.costUsd).toBe(0);
+    expect(merged.contractMismatches).toEqual([
+      {
+        environmentId: "env-a",
+        direction: "clientBehind",
+        contractVersion: USAGE_CONTRACT_VERSION + 1,
+      },
+    ]);
+  });
+
+  // Fork: upstream dropped this test; it carries the check that Bob's unsplit tokens merge.
+  it("keeps the previous compatible contract version so additive provider expansions still merge", () => {
+    const merged = mergeUsage(
+      [
+        environment(
+          "env-a",
+          summary(
+            [
+              bucket({ costUsd: 10 }),
+              bucket({
+                provider: "bob",
+                model: "Bob",
+                costUsd: 1,
+                costSource: "providerReported",
+                totals: {
+                  uncachedInputTokens: 0,
+                  cachedInputTokens: 0,
+                  cacheCreationTokens: 0,
+                  outputTokens: 0,
+                  reasoningTokens: 0,
+                  unsplitTokens: 2000,
+                },
+              }),
+            ],
+            [
+              { provider: "claude", hostId: "mac", homePath: "/a" },
+              { provider: "bob", hostId: "mac", homePath: "/a/.bob" },
+            ],
+          ),
+        ),
+        environment(
+          "env-b",
+          summary(
+            [bucket({ costUsd: 4, provider: "codex", model: "gpt-5.6-sol" })],
+            [{ provider: "codex", hostId: "linux", homePath: "/b" }],
+            USAGE_CONTRACT_VERSION - 1,
+          ),
+        ),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.costUsd).toBe(15);
+    expect(merged.unsplitTokens).toBe(2000);
+    expect(merged.totalTokens).toBe(1160 + 1160 + 2000);
+    expect(merged.providers.find((entry) => entry.provider === "bob")?.totalTokens).toBe(2000);
+    expect(merged.contractMismatches).toEqual([]);
+  });
+
   it("keeps known usage when newer providers and bucket variants cannot be decoded", () => {
     const known = summary([bucket()], [{ provider: "claude", hostId: "mac", homePath: "/a" }]);
     const decoded = decodeSummary({

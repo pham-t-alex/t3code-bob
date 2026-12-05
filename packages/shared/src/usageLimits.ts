@@ -276,7 +276,27 @@ const nativeRowKey = (
   resolveKey: ReturnType<typeof accountKeyResolver>,
   environmentId: EnvironmentId,
   provider: ServerProvider,
-) => resolveKey(nativeReport(provider)) ?? `${environmentId}:${provider.instanceId}`;
+) =>
+  resolveKey(nativeReport(provider)) ??
+  (provider.usageLimits?.perMachine
+    ? `${provider.driver}:per-machine`
+    : `${environmentId}:${provider.instanceId}`);
+
+// Fork: each machine's latest report of the current period adds up; a machine never counts twice.
+const addMachineWindows = (
+  reports: Iterable<ServerProviderUsageLimits>,
+  winner: ServerProviderUsageLimits,
+): ServerProviderUsageLimits["windows"] =>
+  winner.windows.map((window) => {
+    let used = 0;
+    for (const report of reports) {
+      const match = report.windows.find(
+        (candidate) => candidate.id === window.id && candidate.resetsAt === window.resetsAt,
+      );
+      used += match?.usedPercent ?? 0;
+    }
+    return { ...window, usedPercent: Math.min(100, used) };
+  });
 
 const hubRowKey = (
   resolveKey: ReturnType<typeof accountKeyResolver>,
@@ -344,7 +364,17 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   const creditSources = new Map<string, LimitAccount>();
   const hubRedeems = new Map<string, LimitAccount>();
   const planSources = new Map<string, LimitAccount>();
+  const machineReports = new Map<string, Map<EnvironmentId, ServerProviderUsageLimits>>();
   const merge = (key: string, next: LimitAccount) => {
+    const [machine] = next.environments;
+    if (next.limits.perMachine && machine) {
+      const reports = machineReports.get(key) ?? new Map();
+      const seen = reports.get(machine.environmentId);
+      if (!seen || Date.parse(next.limits.checkedAt) > Date.parse(seen.checkedAt)) {
+        reports.set(machine.environmentId, next.limits);
+      }
+      machineReports.set(key, reports);
+    }
     // Prefer hub redemption to clear its routing cooldown too; displayed balance still follows the freshest read.
     const previousHub = hubRedeems.get(key);
     if (
@@ -384,6 +414,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       ),
     ];
     const winner = fresher ? next : previous;
+    const machines = winner.limits.perMachine ? machineReports.get(key) : undefined;
     const creditSource = creditSources.get(key);
     // A hub e-mail names the account better than the driver's default instance name.
     const hubEmail = [previous, next].some(
@@ -406,6 +437,9 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         (creditSource ? creditSource.redeem : (winner.redeem ?? previous.redeem ?? next.redeem)),
       limits: {
         ...winner.limits,
+        ...(machines && machines.size > 1
+          ? { windows: addMachineWindows(machines.values(), winner.limits) }
+          : {}),
         ...(creditSource?.limits.resetCredits
           ? { resetCredits: creditSource.limits.resetCredits }
           : { resetCredits: undefined }),
