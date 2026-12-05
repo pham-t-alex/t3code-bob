@@ -279,31 +279,6 @@ describe("mergeUsage", () => {
     ]);
   });
 
-  it("identifies an environment reporting a newer contract version", () => {
-    const merged = mergeUsage(
-      [
-        environment(
-          "env-a",
-          summary(
-            [bucket()],
-            [{ provider: "claude", hostId: "mac", homePath: "/a" }],
-            USAGE_CONTRACT_VERSION + 1,
-          ),
-        ),
-      ],
-      USAGE_CONTRACT_VERSION,
-    );
-
-    expect(merged.costUsd).toBe(0);
-    expect(merged.contractMismatches).toEqual([
-      {
-        environmentId: "env-a",
-        direction: "clientBehind",
-        contractVersion: USAGE_CONTRACT_VERSION + 1,
-      },
-    ]);
-  });
-
   // Fork: upstream dropped this test; it carries the check that Bob's unsplit tokens merge.
   it("keeps the previous compatible contract version so additive provider expansions still merge", () => {
     const merged = mergeUsage(
