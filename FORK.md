@@ -71,5 +71,6 @@ Still shared with stock T3 Code, on purpose:
 - `t3code://` links made outside Bob (prompt links from app.t3.codes, pairing links printed for the mobile app) open stock T3 Code, not Bob.
 - The `t3` shell command resolves to whichever install is first on `PATH`. `scripts/install.sh` installs stock T3 Code into `~/.t3`; Bob's server reaches a host through its release archives and the SSH launcher.
 - The background boot service (`t3code`) and MDM policy identifiers. Bob's `t3 service install` serves `~/.t3-bob`, where the SSH launcher finds it, but there is one service per user, so it refuses while stock T3 Code's is installed.
+- The desktop's backend crash-recovery folder, `t3code-backend-recovery` in the OS app-data folder (`apps/desktop/src/backend/DesktopBackendRecoveryDirectory.ts`). Each record is keyed by the app's home folder and executable, so neither app touches the other's backends.
 - A WSL backend's runtime in the distro's `~/.t3/wsl-runtime`. Its data is in the distro's `~/.t3-bob`, the server's default home.
 - Mobile app, hosted web app, and marketing identifiers. The fork does not ship those.
