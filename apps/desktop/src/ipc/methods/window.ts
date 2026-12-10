@@ -19,6 +19,7 @@ import {
 import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
 import { resolveEditorCommand } from "@t3tools/shared/editor";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { allowsManagedConnect, allowsManagedTelemetry } from "@t3tools/shared/managedPolicyFile";
 import { isRelayTracingEnabled } from "@t3tools/shared/otelEnvironment";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -96,16 +97,15 @@ export const getAppBranding = DesktopIpc.makeSyncIpcMethod({
 });
 
 /**
- * Relay traces leave the machine, so a policy with `telemetry: false`, or one that cannot be read,
- * stops them. Read once here: a sync IPC handler cannot wait on the filesystem. Until the login
- * shell's environment (which may opt out) is known, answer null so the renderer asks again.
+ * Relay tracing requires a readable policy with `telemetry: true`. Read once because this is a
+ * synchronous IPC. Until the login shell's environment is known, answer null so the renderer asks again.
  */
 export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.installRelayTelemetry")(
   function* () {
     const ipc = yield* DesktopIpc.DesktopIpc;
     const env = yield* HostProcess.Environment;
     const policyAllows = yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
-      Effect.map((found) => found?.document.limits?.telemetry !== false),
+      Effect.map((found) => allowsManagedTelemetry(found?.document)),
       Effect.orElseSucceed(() => false),
     );
     const shellEnvironment = yield* DesktopShellEnvironment.DesktopShellEnvironment;
@@ -119,6 +119,23 @@ export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.instal
               !policyAllows || !isRelayTracingEnabled(env) ? false : known ? true : null,
             ),
           ),
+      }),
+    );
+  },
+);
+
+export const installConnectAllowed = Effect.fn("desktop.ipc.window.installConnectAllowed")(
+  function* () {
+    const ipc = yield* DesktopIpc.DesktopIpc;
+    const allowed = yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
+      Effect.map((found) => allowsManagedConnect(found?.document)),
+      Effect.orElseSucceed(() => false),
+    );
+    yield* ipc.handleSync(
+      DesktopIpc.makeSyncIpcMethod({
+        channel: IpcChannels.GET_CONNECT_ALLOWED_CHANNEL,
+        result: Schema.Boolean,
+        handler: () => Effect.succeed(allowed),
       }),
     );
   },

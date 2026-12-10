@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     }
     return result as ReturnType<DesktopBridge["getAppBranding"]>;
   },
+  getConnectAllowed: () => ipcRenderer.sendSync(IpcChannels.GET_CONNECT_ALLOWED_CHANNEL) === true,
   getRelayTelemetryEnabled: () => {
     const enabled = ipcRenderer.sendSync(IpcChannels.GET_RELAY_TELEMETRY_ENABLED_CHANNEL);
     return enabled === null ? null : enabled === true;

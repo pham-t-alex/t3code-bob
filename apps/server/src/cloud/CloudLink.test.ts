@@ -5,6 +5,7 @@ import { RELAY_MINT_REQUEST_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -43,6 +44,10 @@ const cloudMintKeys = NodeCrypto.generateKeyPairSync("ed25519", {
   publicKeyEncoding: { format: "pem", type: "spki" },
 });
 
+const secretDirectory = FileSystem.FileSystem.use((fs) =>
+  fs.makeTempDirectoryScoped({ prefix: "t3-cloud-link-" }),
+).pipe(Effect.provide(NodeServices.layer));
+
 const withService = <A, E>(
   options: {
     readonly failHoldWrite?: boolean;
@@ -71,6 +76,7 @@ const withService = <A, E>(
   }) => Effect.Effect<A, E, never>,
 ) =>
   Effect.gen(function* () {
+    const directory = yield* secretDirectory;
     const stored = new Map<string, Uint8Array>([
       [RELAY_URL_SECRET, encode("https://relay.test")],
       [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, encode("credential")],
@@ -100,6 +106,7 @@ const withService = <A, E>(
     const layerDependencies = Layer.mergeAll(
       ServerSettings.ServerSettingsService.layerTest(),
       Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory,
         get: (name) =>
           (options.failActivityRead && name === PUBLISH_AGENT_ACTIVITY_SECRET) ||
           (options.failHoldRead && name === HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET)
@@ -139,7 +146,11 @@ const withService = <A, E>(
         withLinkStateLock: (effect) => effect,
         applyConfig: () => Effect.succeed({ state: "idle" } as never),
       }),
-      ManagedPolicy.layerTest(),
+      ManagedPolicy.layerTest({
+        schemaVersion: 1,
+        organization: "Example Corp",
+        limits: { connect: true },
+      }),
       Layer.mock(ConnectReachability.ConnectReachability)({
         latest: Effect.succeedNone,
       }),
@@ -195,7 +206,7 @@ const withService = <A, E>(
       ),
       Effect.provideService(FetchHttpClient.Fetch, fetch),
     );
-  });
+  }).pipe(Effect.scoped);
 
 it.effect("tells the relay before saving the hold setting locally", () =>
   withService({}, ({ preferences, stored, relayCalls }) =>
@@ -261,6 +272,7 @@ it.effect("mints a T3 Connect credential under the host's device approval settin
 
 it.effect("unlinks on startup and refuses to link when the policy turns Connect off", () =>
   Effect.gen(function* () {
+    const directory = yield* secretDirectory;
     const stored = new Map<string, Uint8Array>([
       [CLOUD_LINKED_USER_ID, encode("user-1")],
       [RELAY_URL_SECRET, encode("https://relay.test")],
@@ -269,6 +281,7 @@ it.effect("unlinks on startup and refuses to link when the policy turns Connect 
     const layerDependencies = Layer.mergeAll(
       ServerSettings.ServerSettingsService.layerTest(),
       Layer.mock(ServerSecretStore.ServerSecretStore)({
+        directory,
         get: (name) => Effect.succeed(Option.fromNullishOr(stored.get(name))),
         set: (name, value) => Effect.sync(() => void stored.set(name, value)),
         remove: (name) => Effect.sync(() => void stored.delete(name)),
@@ -320,7 +333,7 @@ it.effect("unlinks on startup and refuses to link when the policy turns Connect 
         ),
       ),
     );
-  }),
+  }).pipe(Effect.scoped),
 );
 
 it.effect("clears and cancels pending host enrollment on unlink and skips stale host links", () => {

@@ -70,7 +70,11 @@ const runtimeDependencies = (
   secretStoreLayer = emptySecretStoreLayer,
 ) =>
   Layer.mergeAll(
-    ManagedPolicy.layerTest(),
+    ManagedPolicy.layerTest({
+      schemaVersion: 1,
+      organization: "Example Corp",
+      limits: { connect: true },
+    }),
     Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
     Layer.succeed(HttpClient.HttpClient, httpClient),
     relayClientLayer,

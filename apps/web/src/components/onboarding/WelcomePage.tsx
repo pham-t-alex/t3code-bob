@@ -90,7 +90,7 @@ import { readProjects, useProjects, waitForProject } from "../../state/entities"
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import {
   managedInstanceLocks,
-  managedTelemetryOffMessage,
+  useTelemetryOffMessage,
   useManagedPolicy,
 } from "../../state/managedPolicy";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -421,7 +421,7 @@ function WelcomeHeadline({
 
 function TelemetryNotice({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const messages = useMessages();
-  const telemetryOff = managedTelemetryOffMessage(useManagedPolicy(environmentId), messages);
+  const telemetryOff = useTelemetryOffMessage(environmentId, messages);
   return (
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
