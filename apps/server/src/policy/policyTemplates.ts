@@ -104,7 +104,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "Connect",
     title: "Allow T3 Connect",
-    help: "Disabled turns T3 Connect off and unlinks this machine. Other remote access still follows Allowed clients.\n\nEnabled or Not Configured leaves T3 Connect available.",
+    help: "Disabled turns T3 Connect off and unlinks this machine. Other remote access still follows Allowed clients.\n\nEnabled makes T3 Connect available. Not Configured leaves it off in T3 Code Bob.",
     toggle: "Connect",
   },
   {
@@ -134,7 +134,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "Telemetry",
     title: "Allow usage data",
-    help: "Disabled stops T3 Code from sending product usage data and relay connection traces. Enabled cannot turn them on for a user who turned them off.",
+    help: "Disabled stops T3 Code from sending product usage data and relay connection traces. Enabled allows them unless the environment opts out. Not Configured leaves them off in T3 Code Bob.",
     toggle: "Telemetry",
   },
   {

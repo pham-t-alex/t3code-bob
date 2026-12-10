@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
+  allowsManagedTelemetry,
   ManagedPolicyFileError,
   managedPolicyPath,
   layerWindowsRegistry,
@@ -38,7 +39,7 @@ export class ManagedPolicy extends Context.Service<
     readonly document: ManagedPolicyDocument | undefined;
     readonly settings: ManagedSettings.ManagedSettings;
     readonly providers: ManagedProviders.ManagedProviders;
-    /** What clients are told; absent when no policy applies. */
+    /** Limits and locks shown to clients when an administrator has installed a policy. */
     readonly summary: ManagedPolicySummary | undefined;
   }
 >()("t3/policy/ManagedPolicy") {}
@@ -70,7 +71,7 @@ export const loadedPolicy = Effect.fn("ManagedPolicy.loadedPolicy")(function* (
  */
 export function deniedBy(
   policy: Pick<ManagedPolicy["Service"], "document">,
-  capability: "webhookTasks" | "telemetry" | "previewTunnel" | "worktreeLayoutCommands",
+  capability: "webhookTasks" | "previewTunnel" | "worktreeLayoutCommands",
 ): string | undefined {
   return policy.document?.limits?.[capability] === false ? policy.document.organization : undefined;
 }
@@ -117,9 +118,7 @@ export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
       organization: document.organization,
       ...(document.supportUrl === undefined ? {} : { supportUrl: document.supportUrl }),
       lockedSettings: settings.settings.lockedPaths,
-      ...(document.limits === undefined
-        ? {}
-        : { limits: summarizeLimits(document, lockedInstanceFields) }),
+      limits: summarizeLimits(document, lockedInstanceFields),
     },
   });
 });
@@ -133,7 +132,6 @@ function summarizeLimits(
     maxRuntimeMode,
     clients,
     webhookTasks,
-    telemetry,
     browserCookieImport,
     previewTunnel,
     worktreeLayoutCommands,
@@ -146,7 +144,7 @@ function summarizeLimits(
     ...(clients === undefined ? {} : { clients }),
     ...(connect ? {} : { connect: false }),
     ...(webhookTasks === undefined ? {} : { webhookTasks }),
-    ...(telemetry === undefined ? {} : { telemetry }),
+    telemetry: allowsManagedTelemetry(document),
     ...(browserCookieImport === undefined ? {} : { browserCookieImport }),
     ...(previewTunnel === undefined ? {} : { previewTunnel }),
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),

@@ -305,36 +305,42 @@ describe("installRelayTelemetryEnabled", () => {
       return { beforeDiscovery, afterDiscovery: ask() };
     }).pipe(Effect.scoped);
 
+  const policy = (limits: ManagedPolicyLimits) => ({
+    schemaVersion: 1 as const,
+    organization: "Example Corp",
+    limits,
+  });
+
   it.effect("reads the desktop host opt-out before returning the renderer policy", () =>
     Effect.gen(function* () {
-      assert.deepEqual(yield* relayTelemetryEnabled({ T3CODE_TELEMETRY_ENABLED: "false" }), {
-        beforeDiscovery: false,
-        afterDiscovery: false,
-      });
+      const optedIn = policy({ telemetry: true });
+      assert.deepEqual(
+        yield* relayTelemetryEnabled({ T3CODE_TELEMETRY_ENABLED: "false" }, optedIn),
+        {
+          beforeDiscovery: false,
+          afterDiscovery: false,
+        },
+      );
       // Undecided until the login shell is read, so the renderer asks again instead of opting out.
-      assert.deepEqual(yield* relayTelemetryEnabled({}), {
+      assert.deepEqual(yield* relayTelemetryEnabled({}, optedIn), {
         beforeDiscovery: null,
         afterDiscovery: true,
       });
       assert.deepEqual(
-        yield* relayTelemetryEnabled({}, undefined, { T3CODE_TELEMETRY_ENABLED: "false" }),
+        yield* relayTelemetryEnabled({}, optedIn, { T3CODE_TELEMETRY_ENABLED: "false" }),
         { beforeDiscovery: null, afterDiscovery: false },
       );
     }),
   );
 
-  it.effect("turns relay tracing off when the managed policy turns telemetry off", () =>
+  it.effect("keeps relay tracing off without an explicit telemetry opt-in", () =>
     Effect.gen(function* () {
-      const policy = (limits: ManagedPolicyLimits) => ({
-        schemaVersion: 1 as const,
-        organization: "Example Corp",
-        limits,
-      });
       const after = function* (...args: Parameters<typeof relayTelemetryEnabled>) {
         return (yield* relayTelemetryEnabled(...args)).afterDiscovery;
       };
       assert.isFalse(yield* after({}, policy({ telemetry: false })));
-      assert.isTrue(yield* after({}, policy({ webhookTasks: false })));
+      assert.isFalse(yield* after({ T3CODE_TELEMETRY_ENABLED: "true" }));
+      assert.isFalse(yield* after({}, policy({ webhookTasks: false })));
       // A policy that cannot be read fails closed.
       assert.isFalse(
         yield* after({}, new ManagedPolicyFileError({ path: "/test", reason: "bad JSON" })),

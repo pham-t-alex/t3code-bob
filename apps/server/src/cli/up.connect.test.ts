@@ -70,6 +70,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         const fs = yield* FileSystem.FileSystem;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-connect-test-" });
         yield* fs.writeFileString(`${baseDir}/service.env`, "T3CODE_LAN=false\n");
+        const policyPath = `${baseDir}/policy.json`;
+        yield* fs.writeFileString(
+          policyPath,
+          JSON.stringify({
+            schemaVersion: 1,
+            organization: "Example Corp",
+            limits: { connect: true },
+          }),
+        );
         const status = {
           supported: true,
           installed: true,
@@ -102,7 +111,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           Effect.provideService(HostProcess.Environment, {}),
           Effect.provide(
             Layer.mergeAll(
-              ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({ env: { T3CODE_DEV_MANAGED_POLICY_PATH: policyPath } }),
+              ),
               Layer.fresh(TestConsole.layer),
             ),
           ),

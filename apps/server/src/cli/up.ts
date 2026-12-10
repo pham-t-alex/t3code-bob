@@ -74,9 +74,10 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
     .pipe(Config.option)
     .parse(ConfigProvider.fromEnv({ env: entries }));
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const connectRevoked =
-    hasCloudPublicConfig && Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
-  const connect = hasCloudPublicConfig
+  const connectAvailable =
+    hasCloudPublicConfig && ManagedLimits.allowsConnect(yield* ManagedPolicy.ManagedPolicy);
+  const connectRevoked = connectAvailable && Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
+  const connect = connectAvailable
     ? connectEnabled({
         cliDesired: yield* CliState.readCliDesiredCloudLink,
         cliMode: yield* CliState.readCliDesiredLinkMode,
@@ -244,6 +245,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     });
   }
   if (before.connect === null && Option.getOrElse(flags.connect, () => false)) {
+    yield* requireConnectAllowed;
     return yield* new CliError.UserError({
       cause: "connect",
       userMessage: "T3 Connect is unavailable in this build.",
@@ -476,7 +478,7 @@ export const upCommand = Command.make("up", {
   ),
   yes: Flag.Boolean("yes").pipe(
     Flag.withDescription(
-      "Ask nothing. Keep the access settings; a new machine gets T3 Connect. A restart stops running agent turns.",
+      "Ask nothing. Keep the access settings; a new machine uses T3 Connect only if policy allows it. A restart stops running agent turns.",
     ),
     Flag.withDefault(false),
   ),
@@ -585,9 +587,11 @@ export const statusCommand = Command.make("status", {
       // Only what readSetup reads: no database, unlike the T3 Connect commands.
       const setup = yield* readSetup().pipe(
         Effect.provide(
-          Layer.merge(CliService.layer(config), ServerSecretStore.layer).pipe(
-            Layer.provideMerge(ServerConfig.layer(config)),
-          ),
+          Layer.mergeAll(
+            CliService.layer(config),
+            ServerSecretStore.layer,
+            ManagedPolicy.layer,
+          ).pipe(Layer.provideMerge(ServerConfig.layer(config))),
         ),
       );
       if (flags.json) return yield* Console.log(setupJson(setup));

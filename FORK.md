@@ -20,6 +20,8 @@ This fork adds IBM Bob provider support to [T3 Code](https://github.com/pingdotg
 
 Review every sync PR against this list: each item must survive the merge, and conflicts here are expected.
 
+**Enterprise defaults.** T3 Connect and T3 Code telemetry are off on a new or upgraded Bob host. Administrators can opt in to either through [managed policy](docs/user/managed-policy.md#t3-code-bob-opt-in).
+
 **Install identity.** The fork installs beside stock T3 Code without sharing data.
 
 | Value                                               | Upstream             | Fork                     | Where                                                                                                                                 |

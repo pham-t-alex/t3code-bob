@@ -34,12 +34,18 @@ export function firstManagedDenial(
 }
 
 /** What usage-data notices say when the policy turns product analytics off. */
-export function managedTelemetryOffMessage(
-  policy: ManagedPolicySummary | undefined,
-  resolve: MessageResolver = m,
+export function useTelemetryOffMessage(
+  environmentId: EnvironmentId | null | undefined,
+  resolve: MessageResolver,
 ): string | undefined {
-  return policy?.limits?.telemetry === false
-    ? resolve(msg`${{ organization: policy.organization }} turned off product usage data.`)
+  const configs = useServerConfigs();
+  const config = environmentId == null ? undefined : configs.get(environmentId);
+  const policy = config?.managedPolicy;
+  return policy?.limits?.telemetry === false ||
+    config?.observability.productUsageDataAllowed === false
+    ? resolve(
+        msg`${{ organization: policy?.organization ?? "T3 Code Bob" }} turned off product usage data.`,
+      )
     : undefined;
 }
 
