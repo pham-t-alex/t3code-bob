@@ -5,7 +5,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
-import { hasCloudPublicConfig } from "./cloud/publicConfig";
+import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 import { isHostedStaticApp } from "./hostedPairing";
 import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
@@ -18,7 +18,8 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 
 const router = startAppServices();
 
-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+const cloudConfig = resolveCloudPublicConfig();
+const { clerkPublishableKey } = cloudConfig;
 
 const app = <AppRoot router={router} />;
 const initialRouteLoad = router.load();
@@ -26,7 +27,7 @@ const initialRouteLoad = router.load();
 // Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
 const managedAuthShellModule = clerkPublishableKey
   ? (isElectron || isHostedStaticApp() ? Promise.resolve() : initialRouteLoad).then(() => {
-      if (!hasCloudPublicConfig()) return null;
+      if (!hasCloudPublicConfig(cloudConfig)) return null;
       return isElectron
         ? import("./components/clerk/ElectronManagedAuthShell")
         : import("./components/clerk/BrowserManagedAuthShell");
