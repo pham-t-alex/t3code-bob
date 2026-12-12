@@ -19,6 +19,8 @@ import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { cursorClient } from "@t3tools/provider-cursor/client";
 import { fxClient } from "@t3tools/provider-fx/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
+// Fork: IBM Bob provider.
+import { bobClient } from "@t3tools/provider-bob/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
 import { piClient } from "@t3tools/provider-pi/client";
@@ -45,6 +47,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
   cursorClient,
   fxClient,
   kiroClient,
+  bobClient, // Fork: IBM Bob provider.
   museClient,
   openCodeClient,
   piClient,

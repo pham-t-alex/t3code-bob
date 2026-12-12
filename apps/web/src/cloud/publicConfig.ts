@@ -104,7 +104,7 @@ export function resolveRelayTracingConfig() {
     : null;
 }
 
-export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
+function supportsCloudPublicConfig(config: CloudPublicConfig): boolean {
   if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
     return false;
   }
@@ -133,6 +133,23 @@ export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boole
   } catch {
     return false;
   }
+}
+
+let desktopConnectAllowed: boolean | undefined;
+let serverConnectAllowed = false;
+
+export function setServerConnectAllowed(allowed: boolean): void {
+  serverConnectAllowed = allowed;
+}
+
+export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
+  return (
+    supportsCloudPublicConfig(config) &&
+    typeof window !== "undefined" &&
+    (window.desktopBridge
+      ? (desktopConnectAllowed ??= window.desktopBridge.getConnectAllowed?.()) === true
+      : isHostedStaticApp() || serverConnectAllowed)
+  );
 }
 
 export function resolveRelayClerkTokenOptions() {

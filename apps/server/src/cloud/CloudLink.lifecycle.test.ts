@@ -169,7 +169,13 @@ describe("releaseManagedTunnelOnShutdown", () => {
         Effect.provide(
           CloudLink.layer.pipe(
             Layer.provide(EnvironmentKeys.layer),
-            Layer.provide(ManagedPolicy.layerTest()),
+            Layer.provide(
+              ManagedPolicy.layerTest({
+                schemaVersion: 1,
+                organization: "Example Corp",
+                limits: { connect: true },
+              }),
+            ),
             Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           ),
         ),

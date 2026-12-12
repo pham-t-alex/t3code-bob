@@ -8,6 +8,8 @@ The server sends usage events to `ingest.t3.codes` under a hashed random install
 
 ## Disable telemetry
 
+T3 Code Bob requires an administrator to set [`limits.telemetry: true`](./managed-policy.md#t3-code-bob-opt-in) before product usage events or T3 Code relay traces can be sent. The opt-outs below still apply after opt-in.
+
 - **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` before starting (`DO_NOT_TRACK=1` takes precedence). CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`) disable telemetry by default unless `T3CODE_TELEMETRY_ENABLED=true`.
 - **Desktop app**: Export `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your shell profile (macOS/Linux) or user environment variables (Windows) and restart.
 - **Managed policy**: Administrators can set `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities) for servers and desktop apps.

@@ -6,6 +6,7 @@ import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
+import { isHostedStaticApp } from "./hostedPairing";
 import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
@@ -21,15 +22,18 @@ const cloudConfig = resolveCloudPublicConfig();
 const { clerkPublishableKey } = cloudConfig;
 
 const app = <AppRoot router={router} />;
+const initialRouteLoad = router.load();
 
 // Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
-const managedAuthShellModule = hasCloudPublicConfig(cloudConfig)
-  ? isElectron
-    ? import("./components/clerk/ElectronManagedAuthShell")
-    : import("./components/clerk/BrowserManagedAuthShell")
-  : null;
+const managedAuthShellModule = clerkPublishableKey
+  ? (isElectron || isHostedStaticApp() ? Promise.resolve() : initialRouteLoad).then(() => {
+      if (!hasCloudPublicConfig(cloudConfig)) return null;
+      return isElectron
+        ? import("./components/clerk/ElectronManagedAuthShell")
+        : import("./components/clerk/BrowserManagedAuthShell");
+    })
+  : Promise.resolve(null);
 
-const initialRouteLoad = router.load();
 if (isElectron) {
   // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
   const chatRoute = router.routesById["/_chat"];
@@ -40,7 +44,7 @@ if (isElectron) {
 }
 
 export const startup = Promise.all([
-  managedAuthShellModule?.then((module) => module.default) ?? null,
+  managedAuthShellModule.then((module) => module?.default ?? null),
   // Chained so settings have usually hydrated; English resolves without a chunk load.
   initialRouteLoad.then(whenLocaleReady),
 ])

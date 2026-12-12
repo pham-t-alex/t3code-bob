@@ -99,9 +99,15 @@ const recordTwentyEvents = Effect.gen(function* () {
   }
 });
 
+const optedIn = {
+  schemaVersion: 1,
+  organization: "Example Corp",
+  limits: { telemetry: true },
+} as const satisfies ManagedPolicyDocument;
+
 const analyticsLayerWith = (
   client: HttpClient.HttpClient,
-  policy?: ManagedPolicyDocument,
+  policy: ManagedPolicyDocument | null = optedIn,
   telemetryEnv: { readonly T3CODE_TELEMETRY_ENABLED?: boolean } = {
     T3CODE_TELEMETRY_ENABLED: true,
   },
@@ -124,7 +130,7 @@ const analyticsLayerWith = (
         Layer.succeed(HostProcess.Platform, "win32"),
         Layer.succeed(HostProcess.Architecture, "x64"),
         Layer.succeed(HttpClient.HttpClient, client),
-        ManagedPolicy.layerTest(policy),
+        ManagedPolicy.layerTest(policy ?? undefined),
       ),
     ),
   );
@@ -142,7 +148,7 @@ const sendFor = (
     never,
     AnalyticsService.AnalyticsService | Effect.Services<typeof getTelemetryIdentity>
   > = recordTwentyEvents,
-  policy?: ManagedPolicyDocument,
+  policy: ManagedPolicyDocument | null = optedIn,
   telemetryEnv?: Parameters<typeof analyticsLayerWith>[2],
 ) =>
   Effect.gen(function* () {
@@ -242,22 +248,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
     }),
   );
 
-  it.effect(
-    "sends nothing when a managed policy turns telemetry off, despite the environment",
-    () =>
-      Effect.gen(function* () {
-        const policy = { schemaVersion: 1, organization: "Example Corp" } as const;
-        const allowed = yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, {
-          ...policy,
-          limits: { telemetry: true },
-        });
-        assert.equal(allowed.length, 1);
-        const denied = yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, {
-          ...policy,
-          limits: { telemetry: false },
-        });
-        assert.deepEqual(denied, []);
-      }),
+  it.effect("requires a managed policy opt-in, even when the environment enables telemetry", () =>
+    Effect.gen(function* () {
+      const policy = { schemaVersion: 1, organization: "Example Corp" } as const;
+      const allowed = yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, {
+        ...policy,
+        limits: { telemetry: true },
+      });
+      assert.equal(allowed.length, 1);
+      assert.deepEqual(yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, null), []);
+      assert.deepEqual(yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, policy), []);
+      const denied = yield* sendFor(1, respondWithStatus(204), recordTwentyEvents, {
+        ...policy,
+        limits: { telemetry: false },
+      });
+      assert.deepEqual(denied, []);
+    }),
   );
 
   it.effect("shutdown stops waiting for a telemetry endpoint that never answers", () =>
@@ -316,7 +322,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           Layer.mergeAll(
             Layer.succeed(HostProcess.Platform, "linux"),
             Layer.succeed(HostProcess.Architecture, "arm64"),
-            ManagedPolicy.layerTest(),
+            ManagedPolicy.layerTest(optedIn),
           ),
         ),
         Layer.provideMerge(NodeHttpServer.layerTest),
@@ -410,7 +416,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           Layer.mergeAll(
             Layer.succeed(HostProcess.Platform, "linux"),
             Layer.succeed(HostProcess.Architecture, "arm64"),
-            ManagedPolicy.layerTest(),
+            ManagedPolicy.layerTest(optedIn),
           ),
         ),
         Layer.provideMerge(NodeHttpServer.layerTest),

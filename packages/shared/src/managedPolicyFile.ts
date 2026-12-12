@@ -32,6 +32,13 @@ export class ManagedPolicyFileError extends Schema.TaggedError<ManagedPolicyFile
   }
 }
 
+// Fork: T3 Code Bob requires an administrator to opt in to these services.
+export const allowsManagedConnect = (document: ManagedPolicyDocument | undefined) =>
+  document?.limits?.connect === true && (document.limits.clients?.includes("remote") ?? true);
+
+export const allowsManagedTelemetry = (document: ManagedPolicyDocument | undefined) =>
+  document?.limits?.telemetry === true;
+
 /** The system path an administrator deploys the policy to on `platform`. */
 export function managedPolicyPath(platform: NodeJS.Platform): string {
   switch (platform) {

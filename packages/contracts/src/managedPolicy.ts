@@ -67,8 +67,8 @@ export const ManagedPolicyClient = Schema.Literals(["desktop", "local-browser", 
 export type ManagedPolicyClient = typeof ManagedPolicyClient.Type;
 
 /**
- * Restrictions that are not settings: users cannot opt out of them anywhere. For the boolean
- * capabilities, omitted means allowed and only `false` restricts.
+ * Restrictions that are not settings: users cannot opt out of them anywhere. The distribution
+ * defines the default for omitted boolean capabilities.
  */
 export const ManagedPolicyLimits = Schema.Struct({
   /** The broadest runtime mode any thread may be created in, switched to, or run turns in. */

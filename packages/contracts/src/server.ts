@@ -754,6 +754,8 @@ export const ServerObservability = Schema.Struct({
       sampleRoutineSpans: Schema.Boolean,
     }),
   ),
+  /** Whether the host policy allows product usage data. */
+  productUsageDataAllowed: Schema.optionalKey(Schema.Boolean),
   /** Relay tracing policy for browsers opened from this server. */
   relayTracingAllowed: Schema.optionalKey(Schema.Boolean),
 });
