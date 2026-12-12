@@ -799,7 +799,11 @@ function BreakdownSection(props: {
           // Reported cost with no rates to split it, or from older servers. Below a cent it is rounding.
           {
             label: m(msg({ context: "cost category" })`Other`),
-            value: !tokens && categoryCost.unsplit >= 0.005 ? categoryCost.unsplit : 0,
+            value: tokens
+              ? merged.unsplitTokens
+              : categoryCost.unsplit >= 0.005
+                ? categoryCost.unsplit
+                : 0,
             color: colors.other,
           },
         ]}

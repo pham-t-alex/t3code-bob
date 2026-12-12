@@ -811,7 +811,11 @@ function BreakdownSection(props: {
     // cent it is rounding, not usage.
     {
       label: gt({ context: "cost category" })`Other`,
-      value: !tokens && categoryCost.unsplit >= 0.005 ? categoryCost.unsplit : 0,
+      value: tokens
+        ? props.merged.unsplitTokens
+        : categoryCost.unsplit >= 0.005
+          ? categoryCost.unsplit
+          : 0,
       color: colors.other,
     },
   ];

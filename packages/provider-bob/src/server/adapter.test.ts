@@ -1,6 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
-
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -39,12 +36,10 @@ import { BOB_MODE_OPTION_ID } from "./acpSupport.ts";
 import { makeBobAcpAdapterFlavor } from "./adapter.ts";
 
 const layerTest = Layer.mergeAll(
-  NodeServices.layer,
   IdAllocator.layer,
   McpProviderSessions.layer,
-  SecureRandom.layerWebCrypto,
-  TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
-);
+  TestProviderHost.layer(),
+).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto)));
 
 const instanceId = ProviderInstanceId.make("bob");
 const DEFAULT_BOB_SETTINGS = Schema.decodeSync(BobSettings)({});
@@ -221,7 +216,7 @@ const runBobSession = (options: {
         ),
       );
     }
-    const wire = NodeFS.readFileSync(logPath, "utf8")
+    const wire = (yield* fileSystem.readFileString(logPath))
       .split("\n")
       .filter((line) => line.trim().length > 0)
       .map((line) => decodeFixtureEvent(line));

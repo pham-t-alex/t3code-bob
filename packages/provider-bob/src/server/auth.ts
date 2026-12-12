@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Send the one-time code directly to Bob?s loopback listener without a proxy or redirects.
 import * as NodeHttp from "node:http";
 
 import { ProviderSetupError, type ProviderInstanceId } from "@t3tools/contracts";
