@@ -158,9 +158,7 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
       initialSnapshot: (settings) =>
         buildInitialBobProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),
       checkProvider: checkBobProviderStatus(effectiveConfig, processEnv).pipe(
-        Effect.flatMap((draft) =>
-          Ref.get(signIn).pipe(Effect.map((state) => withBobSignIn(draft, state, usesApiKey))),
-        ),
+        Effect.zipWith(Ref.get(signIn), (draft, state) => withBobSignIn(draft, state, usesApiKey)),
         Effect.flatMap(withMonthlyLimit),
         Effect.flatMap(withGlobalCatalog),
         Effect.map(stampIdentity),
