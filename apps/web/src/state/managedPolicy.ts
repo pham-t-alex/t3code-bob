@@ -47,14 +47,28 @@ export function firstManagedDenial(
   return undefined;
 }
 
-/** What usage-data notices say when the policy turns product analytics off. */
-export function managedTelemetryOffMessage(
-  policy: ManagedPolicySummary | undefined,
-  resolve: MessageResolver = mSource,
+const BOB_PRODUCT_NAME = "T3 Code Bob";
+
+const telemetryDisabledBy = Atom.family((environmentId: EnvironmentId | null) =>
+  Atom.make((get) => {
+    if (environmentId === null) return undefined;
+    const config = get(serverEnvironment.configValueAtom(environmentId));
+    const policy = config?.managedPolicy;
+    return policy?.limits?.telemetry === false ||
+      config?.observability?.productUsageDataAllowed === false
+      ? (policy?.organization ?? BOB_PRODUCT_NAME)
+      : undefined;
+  }).pipe(Atom.withLabel(`web-telemetry-disabled-by:${environmentId}`)),
+);
+
+export function useTelemetryOffMessage(
+  environmentId: EnvironmentId | null | undefined,
+  resolve: MessageResolver,
 ): string | undefined {
-  return policy?.limits?.telemetry === false
-    ? resolve(msg`${{ organization: policy.organization }} turned off product usage data.`)
-    : undefined;
+  const organization = useAtomValue(telemetryDisabledBy(environmentId ?? null));
+  return organization === undefined
+    ? undefined
+    : resolve(msg`${{ organization }} turned off product usage data.`);
 }
 
 export interface ManagedInstanceLocks {

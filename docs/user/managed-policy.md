@@ -45,6 +45,27 @@ Use **one** source per machine (having both a native policy and a policy file pr
 - **Windows GPO**: Generate `windows/t3code.admx` and `windows/en-US/t3code.adml` with `t3 policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → T3 Code**, set **Organization**, run `gpupdate /target:computer /force`, and restart T3 Code.
 - **Windows registry**: Set `Policy` (`REG_SZ`) to single-line JSON (do not mix with GPO template values).
 
+## T3 Code Bob opt-in
+
+T3 Code Bob keeps T3 Connect, product usage data, and T3 Code relay tracing off unless an administrator opts in. Add `"connect": true` or `"telemetry": true` under `limits` in the machine policy, then restart the app or service. Each limit can be set independently. To opt in to both on macOS, use a device profile for `com.t3tools.t3code` or put this JSON in `/Library/Application Support/T3Code/policy.json`.
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Example Corp",
+  "limits": {
+    "connect": true,
+    "telemetry": true
+  }
+}
+```
+
+Bob desktop needs the Connect opt-in to sign in to T3 Connect, including when connecting to other hosts. To expose the local host, sign in and [turn on Connect](./remote-access.md#t3-connect-recommended). Connect also requires remote clients to be allowed. Direct LAN and Tailscale connections follow the client policy. The telemetry opt-out environment variables still take precedence after a telemetry opt-in.
+
+On a Mac with both editions installed, stock T3 Code also reads this machine policy.
+
+A host with a previous T3 Connect link signs out its Connect-paired sessions and clears the link at startup if Connect is disallowed. Enable it and link the host again to restore Connect access.
+
 ## Check what the server loaded
 
 Run `t3 policy show` as the user running T3 Code to inspect the installed policy, fingerprint, and whether the running server has loaded it. After any policy change or removal, restart the desktop app or run `t3 service restart`. Removing a policy restores the user's own saved settings.

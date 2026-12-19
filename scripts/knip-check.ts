@@ -38,6 +38,8 @@ const EXPORT_WORKSPACES = [
   "packages/provider-cursor",
   "packages/provider-fx",
   "packages/provider-kiro",
+  // Fork: IBM Bob provider.
+  "packages/provider-bob",
   "packages/secret-provider-core",
   "packages/secret-provider-definitions",
   "packages/secret-provider-onepassword",

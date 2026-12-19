@@ -2403,6 +2403,7 @@ export const layerServerConfigWsRpc = (options: {
                 }
               : {}),
             otlpLogsEnabled: config.otlpLogsUrl !== undefined,
+            productUsageDataAllowed: serverSettings.managedPolicy?.limits?.telemetry === true,
             relayTracingAllowed: RelayTracing.allowedFor(
               hostEnvironment,
               serverSettings.managedPolicy,

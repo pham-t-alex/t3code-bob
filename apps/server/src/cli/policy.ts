@@ -23,7 +23,7 @@ const describePolicy = (
 ) => {
   const { document } = policy;
   if (document === undefined || loaded === null) {
-    return "No managed policy on this machine. Every setting belongs to the user.\n";
+    return "No managed policy on this machine. T3 Connect and telemetry are off by default in T3 Code Bob.\n";
   }
   const settings = Object.entries(document.settings ?? {});
   const lines = [
@@ -36,9 +36,19 @@ const describePolicy = (
         `  ${path} = ${JSON.stringify(setting.value)} (${setting.locked ? "locked" : "default"})`,
     ),
   ];
-  if (document.limits !== undefined) {
-    lines.push("", "Limits:", JSON.stringify(document.limits, null, 2));
-  }
+  lines.push(
+    "",
+    "Limits:",
+    JSON.stringify(
+      {
+        ...document.limits,
+        connect: policy.summary?.limits?.connect !== false,
+        telemetry: policy.summary?.limits?.telemetry === true,
+      },
+      null,
+      2,
+    ),
+  );
   return `${lines.join("\n")}\n`;
 };
 

@@ -89,7 +89,11 @@ const layerLinkProofRoutes = HttpApiBuilder.layer(LinkProofTestApi).pipe(
   Layer.provide(ExternalLauncher.layer),
   Layer.provide(EnvironmentAuth.layer),
   Layer.provide([
-    ManagedPolicy.layerTest(),
+    ManagedPolicy.layerTest({
+      schemaVersion: 1,
+      organization: "Example Corp",
+      limits: { connect: true },
+    }),
     SqlitePersistence.layerMemory,
     ServerEnvironment.layerIdentity,
     Layer.succeed(

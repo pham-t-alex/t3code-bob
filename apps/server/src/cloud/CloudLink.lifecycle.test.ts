@@ -155,7 +155,11 @@ describe("releaseManagedTunnelOnShutdown", () => {
           .set("cloud-cli-oauth-token", new TextEncoder().encode(JSON.stringify(cliToken)))
           .pipe(Effect.as(harness.store)),
       );
-      const layerManagedPolicy = ManagedPolicy.layerTest();
+      const layerManagedPolicy = ManagedPolicy.layerTest({
+        schemaVersion: 1,
+        organization: "Example Corp",
+        limits: { connect: true },
+      });
       const layerHttpClient = Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((request) =>

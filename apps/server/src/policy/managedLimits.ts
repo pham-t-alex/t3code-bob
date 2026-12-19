@@ -23,6 +23,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
 import * as NetService from "@t3tools/shared/Net";
+import { allowsManagedConnect } from "@t3tools/shared/managedPolicyFile";
 
 import { loopbackBindAddress } from "../auth/utils.ts";
 
@@ -73,8 +74,7 @@ export const allowsRemoteClients = (policy: PolicyDocument) =>
   allowsAuthPolicy(policy, "remote-reachable");
 
 /** T3 Connect is a way for remote clients in, so a policy without `remote` turns it off too. */
-export const allowsConnect = (policy: PolicyDocument) =>
-  policy.document?.limits?.connect !== false && allowsRemoteClients(policy);
+export const allowsConnect = (policy: PolicyDocument) => allowsManagedConnect(policy.document);
 
 const refuse = (policy: PolicyDocument, action: string, detail?: string) =>
   new ManagedPolicyRefusedError({
@@ -83,7 +83,14 @@ const refuse = (policy: PolicyDocument, action: string, detail?: string) =>
     ...(detail === undefined ? {} : { detail }),
   });
 
-export const refuseConnect = (policy: PolicyDocument) => refuse(policy, "T3 Connect");
+export const refuseConnect = (policy: PolicyDocument) =>
+  new ManagedPolicyRefusedError({
+    organization: policy.document?.organization ?? "T3 Code Bob",
+    action: "T3 Connect",
+    ...(policy.document?.limits?.connect === undefined
+      ? { detail: "so an administrator must set limits.connect to true to enable it" }
+      : {}),
+  });
 
 const isEnotdir = (cause: unknown) =>
   cause instanceof Error && "code" in cause && cause.code === "ENOTDIR";

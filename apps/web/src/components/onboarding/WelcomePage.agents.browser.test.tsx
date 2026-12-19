@@ -256,6 +256,7 @@ function setup(
     cwd: "/Users/dev",
     environment: { platform: { os: "darwin" } },
     keybindings: [],
+    observability: { productUsageDataAllowed: false },
     settings: { providerInstances, projectSettingsOverrides: {} },
   }).pipe(Atom.keepAlive);
   state.installs.clear();
@@ -336,6 +337,7 @@ it("starts with three closed rows, then installs every agent at once and opens t
   await using _screen = await mountWelcome();
 
   expect(pageText()).toContain("Set up your agents. Install, sign in, paste a code.");
+  expect(pageText()).toContain("T3 Code Bob turned off product usage data.");
   const names = [...document.querySelectorAll("span.font-medium")].map((node) => node.textContent);
   expect(names.slice(0, 3)).toEqual(["Claude Code", "Codex", "Antigravity"]);
   // Projects wait for an agent.

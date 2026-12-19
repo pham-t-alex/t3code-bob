@@ -106,12 +106,17 @@ it.effect("tells clients Connect is off when the policy leaves out remote client
   Effect.gen(function* () {
     const managed = yield* ManagedPolicy.fromDocument("/test/policy.json", {
       ...desktopAndLocal.document,
+      limits: { ...desktopAndLocal.document.limits, connect: true },
     });
     assert.deepEqual(managed.summary?.limits, {
       clients: ["desktop", "local-browser"],
       connect: false,
+      telemetry: false,
     });
-    assert.isTrue(ManagedLimits.allowsConnect(policy({ clients: ["remote"] })));
+    assert.isTrue(ManagedLimits.allowsRemoteClients(policy({ clients: ["remote"] })));
+    assert.isFalse(ManagedLimits.allowsConnect({ document: undefined }));
+    assert.isFalse(ManagedLimits.allowsConnect(policy({ clients: ["remote"] })));
+    assert.isTrue(ManagedLimits.allowsConnect(policy({ clients: ["remote"], connect: true })));
     assert.isFalse(ManagedLimits.allowsConnect(policy({ connect: false })));
   }),
 );

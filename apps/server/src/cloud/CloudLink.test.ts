@@ -85,7 +85,14 @@ const makeEndpointRuntimeLayer = (
     }),
   );
 
-const makeBaseLayer = (prefix: string, managedPolicy = ManagedPolicy.layerTest()) => {
+const makeBaseLayer = (
+  prefix: string,
+  managedPolicy = ManagedPolicy.layerTest({
+    schemaVersion: 1,
+    organization: "Example Corp",
+    limits: { connect: true },
+  }),
+) => {
   const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix }).pipe(
     Layer.provide(NodeServices.layer),
   );
