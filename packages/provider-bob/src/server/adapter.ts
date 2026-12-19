@@ -10,9 +10,9 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import {
-  AcpProviderCapabilitiesV2,
-  makeAcpAdapterV2,
-  type AcpAdapterV2Flavor,
+  AcpProviderCapabilities,
+  makeAcpAdapter,
+  type AcpAdapterFlavor,
 } from "@t3tools/provider-acp/server/adapter";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import {
@@ -27,10 +27,9 @@ import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProv
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 
-import { BobSettings } from "../settings.ts";
+import type { BobSettings } from "../settings.ts";
 import {
   applyBobMode,
-  BOB_MODE_OPTION_ID,
   bobAutoApproves,
   bobPermissionDisposition,
   bobSetupRefusal,
@@ -39,10 +38,10 @@ import {
   isBobModeRefusal,
   makeBobAcpRuntime,
 } from "./acpSupport.ts";
+import { BOB_MODE_OPTION_ID } from "./constants.ts";
 import { withBobContextUsage } from "./contextUsage.ts";
 
 const BOB_PROVIDER = ProviderDriverKind.make("bob");
-const DEFAULT_BOB_SETTINGS = Schema.decodeSync(BobSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 /**
@@ -65,7 +64,7 @@ export interface BobSignInObserver {
   readonly onSessionStarted: Effect.Effect<void>;
 }
 
-interface BobAdapterV2Options {
+interface BobAdapterOptions {
   readonly instanceId: ProviderInstanceId;
   readonly settings: BobSettings;
   readonly environment: NodeJS.ProcessEnv;
@@ -73,12 +72,12 @@ interface BobAdapterV2Options {
   /** Bob's task database, where it keeps each task's context size. */
   readonly databasePath: string;
   /** Replaces the `bob acp` launch in tests. */
-  readonly makeRuntime?: AcpAdapterV2Flavor["makeRuntime"];
+  readonly makeRuntime?: AcpAdapterFlavor["makeRuntime"];
 }
 
-export function makeBobAcpAdapterFlavor(options: BobAdapterV2Options): AcpAdapterV2Flavor {
+export function makeBobAcpAdapterFlavor(options: BobAdapterOptions): AcpAdapterFlavor {
   // `--auto-approve` is fixed at launch; a runtime-mode change restarts and resumes the session.
-  const launchBob: AcpAdapterV2Flavor["makeRuntime"] = ({
+  const launchBob: AcpAdapterFlavor["makeRuntime"] = ({
     runtimePolicy,
     processEnvironment,
     ...input
@@ -92,7 +91,7 @@ export function makeBobAcpAdapterFlavor(options: BobAdapterV2Options): AcpAdapte
   return {
     driver: BOB_PROVIDER,
     runtimeHarness: "Bob",
-    capabilities: AcpProviderCapabilitiesV2,
+    capabilities: AcpProviderCapabilities,
     makeRuntime: (runtimeInput) =>
       (options.makeRuntime ?? launchBob)(runtimeInput).pipe(
         Effect.flatMap((runtime) => withBobContextUsage(runtime, options.databasePath)),
@@ -120,7 +119,7 @@ export function makeBobAcpAdapterFlavor(options: BobAdapterV2Options): AcpAdapte
   };
 }
 
-export type BobAdapterV2DriverEnv =
+export type BobAdapterDriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -130,19 +129,16 @@ export type BobAdapterV2DriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export const makeBobAdapterV2Driver = (
+export const makeBobAdapterDriver = (
   signIn: BobSignInObserver,
-): ProviderAdapterDriver<BobSettings, BobAdapterV2DriverEnv> => ({
-  driverKind: BOB_PROVIDER,
-  configSchema: BobSettings,
-  defaultConfig: (): BobSettings => DEFAULT_BOB_SETTINGS,
-  create: Effect.fn("BobAdapterV2Driver.create")(
+): ProviderAdapterDriver<BobSettings, BobAdapterDriverEnv> => ({
+  create: Effect.fn("BobAdapterDriver.create")(
     function* (input: ProviderAdapterDriverCreateInput<BobSettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
       const path = yield* Path.Path;
-      return yield* makeAcpAdapterV2({
+      return yield* makeAcpAdapter({
         instanceId: input.instanceId,
         flavor: makeBobAcpAdapterFlavor({
           instanceId: input.instanceId,

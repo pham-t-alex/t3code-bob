@@ -25,7 +25,7 @@ import {
 } from "@t3tools/provider-core/server/snapshotProbe";
 
 import type { BobSettings } from "../settings.ts";
-import { BOB_DEFAULT_MODE, BOB_MODE_OPTION_ID, BOB_SUPPORTED_RUNTIME_MODES } from "./acpSupport.ts";
+import { BOB_DEFAULT_MODE, BOB_MODE_OPTION_ID, BOB_SUPPORTED_RUNTIME_MODES } from "./constants.ts";
 import { BOB_BUILT_IN_MODES, type BobMode } from "./discovery.ts";
 
 const BOB_DRIVER_KIND = ProviderDriverKind.make("bob");
@@ -139,7 +139,7 @@ export const buildInitialBobProviderSnapshot = Effect.fn(
 )(function* (settings: BobSettings): Effect.fn.Return<ServerProviderDraft> {
   const now = yield* DateTime.now;
   return snapshot(settings, DateTime.formatIso(now), {
-    installed: settings.enabled,
+    installed: false,
     version: null,
     status: "warning",
     auth: { status: "unknown" },

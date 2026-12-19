@@ -9,10 +9,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { loadProviderModule } from "@t3tools/provider-core/server/lazyAdapter";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 
 import type { BobSettings } from "../settings.ts";
-import { makeBobAcpRuntime } from "./acpSupport.ts";
 
 const SSO_METHOD_ID = "sso";
 const LOGIN_URL = /https:\/\/[^\s"'<>]+/;
@@ -162,6 +162,9 @@ export const makeBobAuth = Effect.fn("makeBobAuth")(function* (options: {
   ) {
     if (!options.settings.enabled)
       return yield* failure("start", "Enable IBM Bob before signing in.");
+    const { makeBobAcpRuntime } = yield* loadProviderModule(() => import("./acpSupport.ts")).pipe(
+      Effect.mapError((cause) => failure("start", "Could not load IBM Bob.", cause)),
+    );
     let signingIn = false;
     let shownUrl: string | undefined;
     const showLink = (url: string) => {

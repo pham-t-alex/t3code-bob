@@ -29,8 +29,12 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 
+import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
+import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
+import { acpSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+
 import { BobSettings } from "../settings.ts";
-import { type BobAdapterV2DriverEnv, makeBobAdapterV2Driver } from "./adapter.ts";
+import type { BobAdapterDriverEnv } from "./adapter.ts";
 import {
   bobAllowance,
   bobDatabasePath,
@@ -73,7 +77,7 @@ const unsupportedTextGeneration: ProviderTextGeneration = (() => {
   };
 })();
 
-export type BobDriverEnv = BobAdapterV2DriverEnv | ChildProcessSpawner.ChildProcessSpawner;
+export type BobDriverEnv = BobAdapterDriverEnv | ChildProcessSpawner.ChildProcessSpawner;
 
 export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReaderEnv> = {
   driverKind: DRIVER_KIND,
@@ -197,29 +201,25 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
           onSignedIn: recordSignIn("authenticated"),
         });
 
-    const orchestrationAdapter = yield* makeBobAdapterV2Driver({
-      onSignInRequired: recordSignIn("unauthenticated"),
-      onSessionStarted: recordSignIn("authenticated"),
-    })
-      .create({
-        instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config: effectiveConfig,
-      })
-      .pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProviderDriverError({
-              driver: DRIVER_KIND,
-              instanceId,
-              detail: "Failed to build IBM Bob orchestration adapter.",
-              cause,
-            }),
-        ),
-      );
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(AcpProviderCapabilities),
+      planSelectionTransition: (transition) => Effect.succeed(acpSelectionTransition(transition)),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeBobAdapterDriver }) =>
+        makeBobAdapterDriver({
+          onSignInRequired: recordSignIn("unauthenticated"),
+          onSessionStarted: recordSignIn("authenticated"),
+        }).create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+        }),
+    });
 
     return {
       instanceId,

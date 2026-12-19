@@ -35,6 +35,8 @@ Review every sync PR against this list: each item must survive the merge, and co
 
 Tests asserting these values are updated to match. A new upstream place that hardcodes one of the upstream values above is a merge finding.
 
+**Remote tools and CLI.** SSH device hosts keep their tools and session state under `~/.t3-bob/device`. In WSL the backend stages its runtime under `~/.t3-bob/wsl-runtime` unless the distro sets `T3CODE_HOME`. The WSL command follows the backend's `current` link, so sharing that directory with stock T3 Code could launch the wrong server. The desktop and WSL launchers use a Bob-specific marker so managing the command leaves stock launchers alone.
+
 **Releases.** Pushing a tag `v<upstream version>-bob.<n>` (for example `v0.1.11-bob.1`; upstream tags a release before bumping `package.json`, so the tag names the upstream version) runs the fork-owned `.github/workflows/release-bob.yml`. It calls upstream's `release-desktop.yml` on GitHub-hosted runners, unsigned, and publishes the Apple Silicon and Intel `.dmg` plus server archives for macOS arm64 and Linux x64/arm64. Upstream's `release.yml` must stay disabled, since its tag filter matches these tags.
 
 - `CLI_RELEASE_REPOSITORY` in `packages/shared/src/cliRelease.ts` points SSH installs and `t3 update` at this repo, and `t3 update` errors name it (`apps/server/src/cli/update.test.ts` and `packages/ssh/src/tunnel.test.ts` assert it), and `RELEASES_URL` in `apps/desktop/src/app/DesktopStartupRecovery.ts` links to its releases.
@@ -48,6 +50,7 @@ Tests asserting these values are updated to match. A new upstream place that har
 
 - `apps/server/src/provider/builtInDrivers.ts`: `BobDriver` and `BobDriverEnv`.
 - `packages/client-runtime/src/providerClients.ts`, `apps/server/src/policy/managedProviders.ts`: `bobClient`.
+- `apps/server/src/policy/fixtures/current.json` includes `bob` in the managed policy compatibility baseline. Keep the historical upstream fixtures unchanged.
 - `packages/contracts/src/model.ts`: default model `default` and display name `IBM Bob`.
 - `packages/contracts/src/settings.ts`: `bob` in `DEFAULT_DISABLED_PROVIDER_DRIVERS`, matching the driver's `enabled: false` default.
 - `packages/provider-core/src/server/providerAuthFlow.ts`: `awaitingBrowser` on the sign-in context, for a provider that opens the browser itself and has no link to show (desktop Bob). The web client already words a waiting sign-in with no link as "Finish signing in in your browser." Its test is in `providerAuthFlow.test.ts`.
@@ -74,5 +77,4 @@ Still shared with stock T3 Code, on purpose:
 - The `t3` shell command resolves to whichever install is first on `PATH`. `scripts/install.sh` installs stock T3 Code into `~/.t3`; Bob's server reaches a host through its release archives and the SSH launcher.
 - The background boot service (`t3code`) and MDM policy identifiers. Bob's `t3 service install` serves `~/.t3-bob`, where the SSH launcher finds it, but there is one service per user, so it refuses while stock T3 Code's is installed.
 - The desktop's backend crash-recovery folder, `t3code-backend-recovery` in the OS app-data folder (`apps/desktop/src/backend/DesktopBackendRecoveryDirectory.ts`). Each record is keyed by the app's home folder and executable, so neither app touches the other's backends.
-- A WSL backend's runtime in the distro's `~/.t3/wsl-runtime`. Its data is in the distro's `~/.t3-bob`, the server's default home.
 - Mobile app, hosted web app, and marketing identifiers. The fork does not ship those.

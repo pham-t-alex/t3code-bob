@@ -1,17 +1,31 @@
 import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
-import { useServerConfigs } from "./entities";
+import { serverEnvironment } from "./server";
 import { usePrimaryEnvironmentId } from "./environments";
+
+const EMPTY_MANAGED_POLICY_ATOM = Atom.make<ManagedPolicySummary | undefined>(undefined).pipe(
+  Atom.withLabel("web-managed-policy:empty"),
+);
+
+const managedPolicyAtomFamily = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get): ManagedPolicySummary | undefined =>
+      get(serverEnvironment.configValueAtom(environmentId))?.managedPolicy,
+  ).pipe(Atom.withLabel(`web-managed-policy:${environmentId}`)),
+);
 
 /** The policy an environment's administrator applies, or undefined when it is unmanaged. */
 export function useManagedPolicy(
   environmentId: EnvironmentId | null | undefined,
 ): ManagedPolicySummary | undefined {
-  const serverConfigs = useServerConfigs();
-  return environmentId == null ? undefined : serverConfigs.get(environmentId)?.managedPolicy;
+  return useAtomValue(
+    environmentId == null ? EMPTY_MANAGED_POLICY_ATOM : managedPolicyAtomFamily(environmentId),
+  );
 }
 
 export function usePrimaryManagedPolicy(): ManagedPolicySummary | undefined {
@@ -33,20 +47,28 @@ export function firstManagedDenial(
   return undefined;
 }
 
-/** What usage-data notices say when the policy turns product analytics off. */
+const BOB_PRODUCT_NAME = "T3 Code Bob";
+
+const telemetryDisabledBy = Atom.family((environmentId: EnvironmentId | null) =>
+  Atom.make((get) => {
+    if (environmentId === null) return undefined;
+    const config = get(serverEnvironment.configValueAtom(environmentId));
+    const policy = config?.managedPolicy;
+    return policy?.limits?.telemetry === false ||
+      config?.observability?.productUsageDataAllowed === false
+      ? (policy?.organization ?? BOB_PRODUCT_NAME)
+      : undefined;
+  }).pipe(Atom.withLabel(`web-telemetry-disabled-by:${environmentId}`)),
+);
+
 export function useTelemetryOffMessage(
   environmentId: EnvironmentId | null | undefined,
   resolve: MessageResolver,
 ): string | undefined {
-  const configs = useServerConfigs();
-  const config = environmentId == null ? undefined : configs.get(environmentId);
-  const policy = config?.managedPolicy;
-  return policy?.limits?.telemetry === false ||
-    config?.observability.productUsageDataAllowed === false
-    ? resolve(
-        msg`${{ organization: policy?.organization ?? "T3 Code Bob" }} turned off product usage data.`,
-      )
-    : undefined;
+  const organization = useAtomValue(telemetryDisabledBy(environmentId ?? null));
+  return organization === undefined
+    ? undefined
+    : resolve(msg`${{ organization }} turned off product usage data.`);
 }
 
 export interface ManagedInstanceLocks {
@@ -63,7 +85,7 @@ export interface ManagedInstanceLocks {
 export function managedInstanceLocks(
   policy: ManagedPolicySummary | undefined,
   driver: ProviderDriverKind,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ManagedInstanceLocks | undefined {
   const paths = policy?.limits?.providers?.lockedInstanceFields?.[driver];
   if (policy === undefined || paths === undefined || paths.length === 0) return undefined;

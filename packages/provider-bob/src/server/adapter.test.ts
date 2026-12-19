@@ -25,15 +25,15 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
-import { makeAcpAdapterV2 } from "@t3tools/provider-acp/server/adapter";
+import { makeAcpAdapter } from "@t3tools/provider-acp/server/adapter";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { BobSettings } from "../settings.ts";
-import { BOB_MODE_OPTION_ID } from "./acpSupport.ts";
 import { makeBobAcpAdapterFlavor } from "./adapter.ts";
+import { BOB_MODE_OPTION_ID } from "./constants.ts";
 
 const layerTest = Layer.mergeAll(
   IdAllocator.layer,
@@ -87,7 +87,7 @@ const runBobSession = (options: {
     const agentPath = yield* path.fromFileUrl(
       new URL("./testFixtures/bob-modes-agent.mjs", import.meta.url),
     );
-    const adapter = yield* makeAcpAdapterV2({
+    const adapter = yield* makeAcpAdapter({
       instanceId,
       selfInvocation: yield* resolveSelfInvocation(),
       flavor: makeBobAcpAdapterFlavor({
@@ -125,7 +125,7 @@ const runBobSession = (options: {
       }),
     });
     const threadId = ThreadId.make("bob-modes-thread");
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
       runtimeMode: RUNTIME_MODE,
       interactionMode: "default",
       cwd: directory,
