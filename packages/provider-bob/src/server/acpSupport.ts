@@ -1,6 +1,7 @@
 import type * as EffectAcpSchema from "effect-acp/compat";
 import {
   type ModelSelection,
+  type ProviderApprovalOption,
   type ProviderInstanceId,
   ProviderSetupError,
   type RuntimeMode,
@@ -158,6 +159,31 @@ export function explainBobSetupRefusal(
 }
 
 /**
+ * Bob offers "Always allow" only where it can save the approval, and not for protected
+ * operations, so the card shows only the choices the request carries.
+ */
+export function bobApprovalOptions(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): ReadonlyArray<ProviderApprovalOption> {
+  const has = (kind: EffectAcpSchema.PermissionOption["kind"]) =>
+    request.options.some((option) => option.kind === kind && option.optionId.trim().length > 0);
+  return [
+    ...(has("allow_once") ? [{ decision: "accept", label: "Allow once" } as const] : []),
+    ...(has("allow_always")
+      ? [{ decision: "acceptForSession", label: "Always allow" } as const]
+      : []),
+    ...(has("reject_once") ? [{ decision: "decline", label: "Reject" } as const] : []),
+    { decision: "cancel", label: "Cancel" },
+  ];
+}
+
+/**
+ * `session/load` replays the whole task, and Bob 2.1 can send that replay after its
+ * response, where it would land in the next turn. `session/resume` does not replay.
+ */
+export const BOB_RESUME_METHOD = "resume";
+
+/**
  * Under `--auto-approve` Bob still asks about protected operations, such as
  * files outside the workspace. Those always reach the user.
  */
@@ -189,6 +215,7 @@ export const makeBobAcpRuntime = Effect.fn("BobAcpSupport.makeBobAcpRuntime")(fu
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
       ...runtimeOptions,
+      resumeMethod: BOB_RESUME_METHOD,
       // Signing in from a turn would block on a browser, which an SSH host never opens.
       authenticateOnAuthRequired: false,
       spawn: buildBobAcpSpawnInput(

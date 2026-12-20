@@ -21,6 +21,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -32,6 +33,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { BobSettings } from "../settings.ts";
+import { BOB_RESUME_METHOD } from "./acpSupport.ts";
 import { makeBobAcpAdapterFlavor } from "./adapter.ts";
 import { BOB_MODE_OPTION_ID } from "./constants.ts";
 
@@ -52,7 +54,13 @@ const selection = (mode?: string): ModelSelection => ({
 });
 
 const FixtureEvent = Schema.Struct({
-  event: Schema.Literals(["session/new", "session/resume", "session/set_mode", "prompt"]),
+  event: Schema.Literals([
+    "session/new",
+    "session/load",
+    "session/resume",
+    "session/set_mode",
+    "prompt",
+  ]),
   modeId: Schema.optional(Schema.String),
   mode: Schema.optional(Schema.String),
 });
@@ -68,7 +76,8 @@ const runBobSession = (options: {
   readonly savedMode?: string;
   /** Gives the session a task row in `bob.db`, which each prompt updates. */
   readonly withTask?: boolean;
-  readonly failFirstPrompt?: boolean;
+  /** Bob's `data.details` for a failed first prompt. */
+  readonly failFirstPrompt?: string;
 }) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -84,6 +93,7 @@ const runBobSession = (options: {
         yield* sql.unsafe("INSERT INTO tasks (id, costs) VALUES ('bob-mode-session', NULL)");
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
     }
+    const signInsRequired = yield* Ref.make(0);
     const agentPath = yield* path.fromFileUrl(
       new URL("./testFixtures/bob-modes-agent.mjs", import.meta.url),
     );
@@ -94,13 +104,17 @@ const runBobSession = (options: {
         instanceId,
         settings: DEFAULT_BOB_SETTINGS,
         environment: {},
-        signIn: { onSignInRequired: Effect.void, onSessionStarted: Effect.void },
+        signIn: {
+          onSignInRequired: Ref.update(signInsRequired, (count) => count + 1),
+          onSessionStarted: Effect.void,
+        },
         databasePath,
         makeRuntime: (runtimeInput) =>
           Effect.gen(function* () {
             const context = yield* Layer.build(
               AcpSessionRuntime.layer({
                 ...runtimeInput,
+                resumeMethod: BOB_RESUME_METHOD,
                 spawn: {
                   command: process.execPath,
                   args: [agentPath],
@@ -108,9 +122,9 @@ const runBobSession = (options: {
                   env: {
                     T3_BOB_MOCK_EVENT_LOG: logPath,
                     ...(options.withTask === true ? { T3_BOB_MOCK_DATABASE: databasePath } : {}),
-                    ...(options.failFirstPrompt === true
-                      ? { T3_BOB_MOCK_FAIL_FIRST_PROMPT: "1" }
-                      : {}),
+                    ...(options.failFirstPrompt === undefined
+                      ? {}
+                      : { T3_BOB_MOCK_FAIL_FIRST_PROMPT: options.failFirstPrompt }),
                     ...(options.savedMode === undefined
                       ? {}
                       : { T3_BOB_MOCK_SAVED_MODE: options.savedMode }),
@@ -145,7 +159,7 @@ const runBobSession = (options: {
     const now = yield* DateTime.now;
     const contextTokens: Array<readonly [used: number, max: number | undefined] | undefined> = [];
     const failures: Array<string> = [];
-    const turnFailures: Array<string | null> = [];
+    const turnFailures: Array<{ readonly message: string; readonly class: string } | null> = [];
     for (const [index, pick] of options.picks.entries()) {
       const ordinal = index + 1;
       const suffix = `${threadId}:${ordinal}`;
@@ -202,7 +216,13 @@ const runBobSession = (options: {
           Stream.takeUntil((event) => event.type === "turn.terminal"),
           Stream.tap((event) =>
             Effect.sync(() => {
-              if (event.type === "turn.terminal") turnFailures.push(event.failure?.message ?? null);
+              if (event.type === "turn.terminal") {
+                turnFailures.push(
+                  event.failure
+                    ? { message: event.failure.message, class: event.failure.class }
+                    : null,
+                );
+              }
             }),
           ),
           Stream.runFold(
@@ -220,7 +240,13 @@ const runBobSession = (options: {
       .split("\n")
       .filter((line) => line.trim().length > 0)
       .map((line) => decodeFixtureEvent(line));
-    return { wire, contextTokens, failures, turnFailures };
+    return {
+      wire,
+      contextTokens,
+      failures,
+      turnFailures,
+      signInsRequired: yield* Ref.get(signInsRequired),
+    };
   }).pipe(Effect.scoped, Effect.provide(layerTest));
 
 describe("Bob modes", () => {
@@ -287,19 +313,124 @@ describe("Bob context usage", () => {
 });
 
 describe("Bob prompt errors", () => {
-  it.live("shows Bob's error and keeps the thread usable for the next prompt", () =>
+  it.live("shows the cause Bob puts in its error details, and keeps the thread usable", () =>
     Effect.gen(function* () {
-      const { wire, failures, turnFailures } = yield* runBobSession({
-        picks: [undefined, undefined],
-        failFirstPrompt: true,
-      });
-      assert.deepEqual(failures, []);
-      assert.deepEqual(turnFailures, ["Bob could not reach its model service.", null]);
-      assert.deepEqual(wire, [
+      const failed = (details: string) =>
+        runBobSession({ picks: [undefined, undefined], failFirstPrompt: details });
+      const budget = yield* failed(
+        'BudgetExceededError: {"title":"Budget exceeded","description":"Your Bobcoin budget is used up."}',
+      );
+      assert.deepEqual(budget.failures, []);
+      assert.deepEqual(budget.turnFailures, [
+        { message: "Budget exceeded: Your Bobcoin budget is used up.", class: "usage_limit" },
+        null,
+      ]);
+      assert.deepEqual(budget.wire, [
         { event: "session/new" },
         { event: "prompt", mode: "agent" },
         { event: "prompt", mode: "agent" },
       ]);
+      assert.equal(budget.signInsRequired, 0);
+      const signedOut = yield* failed('AuthError: {"title":"Session expired"}');
+      assert.equal(signedOut.turnFailures[0]?.class, "permission_error");
+      assert.include(signedOut.turnFailures[0]?.message, "Sign in again");
+      assert.equal(signedOut.signInsRequired, 1);
+      const unknown = yield* failed("Bob could not reach its model service.");
+      assert.deepEqual(unknown.turnFailures[0], {
+        message: "Bob could not reach its model service.",
+        class: "provider_error",
+      });
     }),
   );
+});
+
+describe("Bob forms, command output and approvals", () => {
+  const flavor = makeBobAcpAdapterFlavor({
+    instanceId,
+    settings: DEFAULT_BOB_SETTINGS,
+    environment: {},
+    signIn: { onSignInRequired: Effect.void, onSessionStarted: Effect.void },
+    databasePath: "bob.db",
+  });
+  const form = (message: string, properties: Schema.Json) =>
+    flavor.extractElicitationForm?.({
+      sessionId: "bob-session",
+      mode: "form",
+      message,
+      requestedSchema: { type: "object", properties },
+    });
+
+  it("asks the license as Accept or Decline and sends the boolean Bob requires", () => {
+    const license = form("Accept the IBM license agreement to continue.", {
+      accept: { type: "boolean", title: "I accept the IBM license agreement" },
+    });
+    assert.deepEqual(
+      license?.questions.map((question) => [question.header, question.options.map((o) => o.label)]),
+      [["IBM license", ["Accept", "Decline"]]],
+    );
+    assert.deepEqual(license?.respond({ accept: "true" }), {
+      action: "accept",
+      content: { accept: true },
+    });
+    assert.deepEqual(license?.respond({ accept: "false" }), { action: "decline" });
+  });
+
+  it("asks a follow-up as one question and sends typed text as `other`", () => {
+    const followUp = form("Which color do you prefer?", {
+      answer: {
+        type: "string",
+        oneOf: [
+          { const: "Red", title: "Red" },
+          { const: "Green", title: "Green" },
+        ],
+      },
+      other: { type: "string", title: "Or type your own answer" },
+    });
+    assert.lengthOf(followUp?.questions ?? [], 1);
+    assert.deepEqual(followUp?.respond({ answer: "Red" }), {
+      action: "accept",
+      content: { answer: "Red" },
+    });
+    assert.deepEqual(followUp?.respond({ answer: "teal" }), {
+      action: "accept",
+      content: { other: "teal" },
+    });
+  });
+
+  it("shows a running command's whole output, not only its latest chunk", () => {
+    const normalize = flavor.normalizeSessionUpdate ?? ((notification) => notification);
+    const chunk = (text: string) =>
+      normalize({
+        sessionId: "bob-session",
+        update: {
+          sessionUpdate: "tool_call_update",
+          toolCallId: "command",
+          status: "in_progress",
+          content: [{ type: "content", content: { type: "text", text } }],
+        },
+      }).update;
+    chunk("line-1\n");
+    const latest = chunk("line-2\n");
+    assert.deepEqual("content" in latest ? latest.content : undefined, [
+      { type: "content", content: { type: "text", text: "line-1\nline-2\n" } },
+    ]);
+  });
+
+  it("offers Always allow only when Bob does", () => {
+    const decisions = (kinds: ReadonlyArray<"allow_once" | "allow_always" | "reject_once">) =>
+      flavor
+        .approvalOptions?.({
+          sessionId: "bob-session",
+          toolCall: { toolCallId: "write" },
+          options: kinds.map((kind) => ({ optionId: kind, name: kind, kind })),
+        })
+        .map((option) => option.decision);
+    assert.deepEqual(decisions(["allow_once", "reject_once"]), ["accept", "decline", "cancel"]);
+    assert.deepEqual(decisions(["allow_once", "allow_always", "reject_once"]), [
+      "accept",
+      "acceptForSession",
+      "decline",
+      "cancel",
+    ]);
+  });
 });
