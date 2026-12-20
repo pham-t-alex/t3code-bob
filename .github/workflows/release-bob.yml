@@ -240,6 +240,8 @@ jobs:
         shell: bash
         run: |
           cat > release-notes.md <<EOF
+          > **Unofficial fork.** Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. "T3 Code" is a trademark of T3 Tools, Inc.
+
           T3 Code Bob ${{ needs.preflight.outputs.version }}, built from T3 Code ${{ needs.preflight.outputs.upstream_version }} with the IBM Bob provider.
 
           - macOS: the \`arm64\` .dmg is for Apple Silicon, \`x64\` for Intel. Builds are unsigned: approve the app in System Settings > Privacy & Security on first launch. Update by installing the new .dmg.
