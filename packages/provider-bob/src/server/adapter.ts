@@ -5,9 +5,7 @@ import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as EffectAcpErrors from "effect-acp/errors";
 
 import {
   AcpProviderCapabilities,
@@ -20,7 +18,6 @@ import {
   type ProviderAdapterDriver,
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -30,34 +27,21 @@ import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type { BobSettings } from "../settings.ts";
 import {
   applyBobMode,
+  bobApprovalOptions,
   bobAutoApproves,
   bobPermissionDisposition,
   bobSetupRefusal,
   explainBobSetupRefusal,
-  isBobAuthRequired,
   isBobModeRefusal,
   makeBobAcpRuntime,
 } from "./acpSupport.ts";
 import { BOB_MODE_OPTION_ID } from "./constants.ts";
+import { makeBobCommandOutputAccumulator } from "./commandOutput.ts";
 import { withBobContextUsage } from "./contextUsage.ts";
+import { bobElicitationForm } from "./elicitation.ts";
+import { bobPromptFailure, bobRequiresSignIn } from "./errors.ts";
 
 const BOB_PROVIDER = ProviderDriverKind.make("bob");
-const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
-
-/**
- * Bob's prompt errors say what went wrong, but T3 hides agent error text by default and
- * shows only "Provider turn failed.", so show Bob's own message (bounded and redacted).
- */
-function bobPromptFailure(cause: unknown) {
-  return makeProviderFailure({
-    cause,
-    ...(isAcpRequestError(cause) && cause.errorMessage.trim()
-      ? { message: cause.errorMessage, code: String(cause.code) }
-      : {}),
-    class: "provider_error",
-  });
-}
-
 /** Reports what each Bob session start learned about sign-in. */
 export interface BobSignInObserver {
   readonly onSignInRequired: Effect.Effect<void>;
@@ -101,17 +85,29 @@ export function makeBobAcpAdapterFlavor(options: BobAdapterOptions): AcpAdapterF
             runtime.start().pipe(
               Effect.tap(() => options.signIn.onSessionStarted),
               Effect.tapError((cause) =>
-                isBobAuthRequired(cause) ? options.signIn.onSignInRequired : Effect.void,
+                bobRequiresSignIn(cause) ? options.signIn.onSignInRequired : Effect.void,
               ),
               Effect.mapError((cause) => explainBobSetupRefusal(options.instanceId, cause)),
             ),
+          prompt: (payload, promptOptions) =>
+            runtime
+              .prompt(payload, promptOptions)
+              .pipe(
+                Effect.tapError((cause) =>
+                  bobRequiresSignIn(cause) ? options.signIn.onSignInRequired : Effect.void,
+                ),
+              ),
         })),
       ),
     // Also ends retries for a trust, license or mode refusal, which only the user can clear.
     requiresSignIn: (cause) =>
-      isBobAuthRequired(cause) || bobSetupRefusal(cause) !== undefined || isBobModeRefusal(cause),
+      bobRequiresSignIn(cause) || bobSetupRefusal(cause) !== undefined || isBobModeRefusal(cause),
     permissionDisposition: bobPermissionDisposition,
+    approvalOptions: bobApprovalOptions,
     promptFailure: bobPromptFailure,
+    extractElicitationForm: bobElicitationForm,
+    normalizeSessionUpdate: makeBobCommandOutputAccumulator(),
+    preferResumeSession: true,
     // Bob has no model choice (`session/set_model` is unsupported); its selection carries the mode.
     applyModelSelection: ({ runtime, modelSelection }) =>
       applyBobMode(options.instanceId, runtime, modelSelection),
