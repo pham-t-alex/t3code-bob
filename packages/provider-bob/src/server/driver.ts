@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
@@ -18,10 +19,16 @@ import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
+import {
+  enrichProviderSnapshotWithVersionAdvisory,
+  makeCachedProviderMaintenanceResolution,
+  makePackageManagedProviderMaintenanceResolver,
+  resolveProviderMaintenanceCapabilitiesEffect,
+} from "@t3tools/provider-core/server/maintenanceResolver";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
@@ -54,9 +61,11 @@ import {
 
 const DRIVER_KIND = ProviderDriverKind.make("bob");
 const decodeBobSettings = Schema.decodeSync(BobSettings);
-const MAINTENANCE = makeManualOnlyProviderMaintenanceCapabilities({
+// Bob has no update command, so only the package manager that installed it can update it.
+const bobMaintenance = makePackageManagedProviderMaintenanceResolver({
   provider: DRIVER_KIND,
-  packageName: null,
+  npmPackageName: "@ibm/bob",
+  nativeUpdate: null,
 });
 
 const unsupportedTextGeneration: ProviderTextGeneration = (() => {
@@ -77,7 +86,11 @@ const unsupportedTextGeneration: ProviderTextGeneration = (() => {
   };
 })();
 
-export type BobDriverEnv = BobAdapterDriverEnv | ChildProcessSpawner.ChildProcessSpawner;
+export type BobDriverEnv =
+  | BobAdapterDriverEnv
+  | ChildProcessSpawner.ChildProcessSpawner
+  | HttpClient.HttpClient
+  | ProviderLatestVersions.ProviderLatestVersions;
 
 export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReaderEnv> = {
   driverKind: DRIVER_KIND,
@@ -153,9 +166,22 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
             Effect.provideService(FileSystem.FileSystem, fileSystem),
           )
         : Effect.succeed(draft);
+    const httpClient = yield* HttpClient.HttpClient;
+    const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+    const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
+      resolveProviderMaintenanceCapabilitiesEffect(bobMaintenance, {
+        binaryPath: effectiveConfig.binaryPath,
+        env: processEnv,
+        npmCacheDir: path.join(paths.providerStatusCacheDir, "npm"),
+      }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      ),
+    );
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<BobSettings>>({
-      resolveMaintenance: () => Effect.succeed(MAINTENANCE),
+      resolveMaintenance,
       getSettings: snapshotSettings.getSettings,
       streamSettings: snapshotSettings.streamSettings,
       haveSettingsChanged: haveProviderSnapshotSettingsChanged,
@@ -168,6 +194,17 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
         Effect.map(stampIdentity),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),
+      enrichSnapshot: ({ settings, snapshot: current, publishSnapshot }) =>
+        resolveMaintenance().pipe(
+          Effect.flatMap((capabilities) =>
+            enrichProviderSnapshotWithVersionAdvisory(current, capabilities, {
+              enableProviderUpdateChecks: settings.enableProviderUpdateChecks,
+            }),
+          ),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
+          Effect.flatMap(publishSnapshot),
+        ),
     }).pipe(
       Effect.mapError(
         (cause) =>

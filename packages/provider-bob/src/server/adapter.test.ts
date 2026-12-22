@@ -76,6 +76,10 @@ const runBobSession = (options: {
   readonly savedMode?: string;
   /** Gives the session a task row in `bob.db`, which each prompt updates. */
   readonly withTask?: boolean;
+  /** The model context size saved with that task. */
+  readonly contextWindow?: number;
+  /** Each prompt runs two parallel subagents. */
+  readonly withSubagents?: boolean;
   /** Bob's `data.details` for a failed first prompt. */
   readonly failFirstPrompt?: string;
 }) =>
@@ -89,8 +93,11 @@ const runBobSession = (options: {
     if (options.withTask === true) {
       yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        yield* sql.unsafe("CREATE TABLE tasks (id TEXT PRIMARY KEY, costs TEXT)");
-        yield* sql.unsafe("INSERT INTO tasks (id, costs) VALUES ('bob-mode-session', NULL)");
+        yield* sql.unsafe("CREATE TABLE tasks (id TEXT PRIMARY KEY, costs TEXT, env TEXT)");
+        yield* sql.unsafe(
+          "INSERT INTO tasks (id, env) VALUES ('bob-mode-session', json_object('model', json_object('contextWindow', ?)))",
+          [options.contextWindow ?? null],
+        );
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
     }
     const signInsRequired = yield* Ref.make(0);
@@ -122,6 +129,7 @@ const runBobSession = (options: {
                   env: {
                     T3_BOB_MOCK_EVENT_LOG: logPath,
                     ...(options.withTask === true ? { T3_BOB_MOCK_DATABASE: databasePath } : {}),
+                    ...(options.withSubagents === true ? { T3_BOB_MOCK_SUBAGENTS: "1" } : {}),
                     ...(options.failFirstPrompt === undefined
                       ? {}
                       : { T3_BOB_MOCK_FAIL_FIRST_PROMPT: options.failFirstPrompt }),
@@ -159,6 +167,7 @@ const runBobSession = (options: {
     const now = yield* DateTime.now;
     const contextTokens: Array<readonly [used: number, max: number | undefined] | undefined> = [];
     const failures: Array<string> = [];
+    const subagents = new Map<string, readonly [string, string, string | null]>();
     const turnFailures: Array<{ readonly message: string; readonly class: string } | null> = [];
     for (const [index, pick] of options.picks.entries()) {
       const ordinal = index + 1;
@@ -216,6 +225,10 @@ const runBobSession = (options: {
           Stream.takeUntil((event) => event.type === "turn.terminal"),
           Stream.tap((event) =>
             Effect.sync(() => {
+              if (event.type === "subagent.updated") {
+                const { id, prompt, status, result } = event.subagent;
+                subagents.set(id, [prompt, status, result]);
+              }
               if (event.type === "turn.terminal") {
                 turnFailures.push(
                   event.failure
@@ -244,6 +257,7 @@ const runBobSession = (options: {
       wire,
       contextTokens,
       failures,
+      subagents: [...subagents.values()],
       turnFailures,
       signInsRequired: yield* Ref.get(signInsRequired),
     };
@@ -305,9 +319,27 @@ describe("Bob context usage", () => {
         [4_000, 270_000],
         [8_000, 270_000],
       ]);
+      const larger = yield* runBobSession({
+        picks: [undefined],
+        withTask: true,
+        contextWindow: 400_000,
+      });
+      assert.deepEqual(larger.contextTokens, [[4_000, 400_000]]);
       // No database, as before Bob's first task: the row stays empty.
       const withoutTask = yield* runBobSession({ picks: [undefined] });
       assert.deepEqual(withoutTask.contextTokens, [undefined]);
+    }),
+  );
+});
+
+describe("Bob subagents", () => {
+  it.live("shows each parallel subagent with its task and its own reply", () =>
+    Effect.gen(function* () {
+      const { subagents } = yield* runBobSession({ picks: [undefined], withSubagents: true });
+      assert.deepEqual(subagents, [
+        ["Read b.txt", "completed", "About b.txt"],
+        ["Read missing.txt", "completed", "About missing.txt"],
+      ]);
     }),
   );
 });
