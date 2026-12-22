@@ -31,8 +31,8 @@ import { BOB_BUILT_IN_MODES, type BobMode } from "./discovery.ts";
 const BOB_DRIVER_KIND = ProviderDriverKind.make("bob");
 const BOB_PRESENTATION = {
   displayName: "IBM Bob",
-  // Bob advertises a `plan` mode, which the shared ACP adapter selects for Plan.
-  showInteractionModeToggle: true,
+  // Bob's own Plan is in the Mode picker. It writes no proposed-plan card, which T3's Plan needs.
+  showInteractionModeToggle: false,
   supportedRuntimeModes: BOB_SUPPORTED_RUNTIME_MODES,
 } as const;
 /** Bob picks its own model and does not support `session/set_model`, so its one model carries the modes. */

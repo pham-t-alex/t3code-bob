@@ -1,8 +1,18 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { type ProviderAuthState, ProviderInstanceId } from "@t3tools/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 import * as EffectAcpErrors from "effect-acp/errors";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failure";
 
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
@@ -13,7 +23,7 @@ import {
   buildBobAcpSpawnInput,
   explainBobSetupRefusal,
 } from "./acpSupport.ts";
-import { bobLoginCallback, makeBobLoginUrlReader, matchBobRedirect } from "./auth.ts";
+import { bobLoginCallback, makeBobAuth, makeBobLoginUrlReader, matchBobRedirect } from "./auth.ts";
 import { cachedBobSignIn, withBobSignIn } from "./status.ts";
 
 const editRequest = {
@@ -102,6 +112,47 @@ describe("Bob sign-in", () => {
     );
   });
 });
+
+// A real process and a real loopback request, so this runs on the wall clock.
+it.live("finishes sign-in on a Linux host from the redirect the user pastes", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-bob-sign-in-test-" });
+    // `node acp` in this folder stands in for `bob acp`.
+    const agent = new URL("./testFixtures/bob-modes-agent.mjs", import.meta.url);
+    yield* fileSystem.writeFileString(path.join(cwd, "acp"), `import("${agent.href}");`);
+    const signedIn = yield* Deferred.make<void>();
+    const auth = yield* makeBobAuth({
+      instanceId: ProviderInstanceId.make("bob"),
+      settings: { enabled: true, binaryPath: process.execPath },
+      cwd,
+      // No real `xdg-open` on this PATH, so the test never opens a browser.
+      environment: { PATH: cwd, T3_BOB_MOCK_SIGN_IN: "1" },
+      onSignedIn: Deferred.succeed(signedIn, undefined).pipe(Effect.asVoid),
+    });
+    const { flowId } = yield* auth.start("owner");
+    const waitFor = (matches: (state: ProviderAuthState) => boolean) =>
+      auth.subscribe("owner").pipe(
+        Stream.filter((state) => matches(state) || state.phase === "failed"),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      );
+    const shown = yield* waitFor((state) => state.interaction !== null);
+    assert.equal(shown.phase, "waiting", shown.message ?? "");
+    const callback = bobLoginCallback(shown.authorizationUrl ?? "");
+    yield* auth.complete("owner", {
+      flowId: flowId ?? "",
+      callbackUrl: `${callback?.href}?code=c1&state=s1`,
+    });
+    yield* Deferred.await(signedIn);
+    assert.equal((yield* waitFor((state) => state.phase === "succeeded")).phase, "succeeded");
+  }).pipe(
+    Effect.scoped,
+    Effect.provideService(HostProcess.Platform, "linux"),
+    Effect.provide(Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto)),
+  ),
+);
 
 describe("Bob setup refusals", () => {
   const instanceId = ProviderInstanceId.make("bob");
