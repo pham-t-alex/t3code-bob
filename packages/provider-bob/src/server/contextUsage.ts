@@ -8,14 +8,18 @@ import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSession
 type BobRuntime = AcpSessionRuntime.AcpSessionRuntime["Service"];
 type SessionUpdateHandler = Parameters<BobRuntime["handleSessionUpdate"]>[0];
 
-// Bob's maximum context; Bob neither reports nor stores it.
+// Bob's usual maximum, for a task whose saved model has no size.
 const BOB_CONTEXT_WINDOW_TOKENS = 270_000;
 
+const positiveInteger = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+
 /**
- * The context size of a task's latest response, which Bob keeps in `tasks.costs`, read without
- * writing to `bob.db`. Undefined when the task, the database or the value is not there.
+ * The context size of a task's latest response (`tasks.costs`) and its model's maximum
+ * (`tasks.env`), read without writing to `bob.db`. Undefined when the task, the database or the
+ * size is not there.
  */
-const readBobContextTokens = Effect.fn("readBobContextTokens")(function* (
+const readBobContext = Effect.fn("readBobContext")(function* (
   databasePath: string,
   taskId: string,
 ) {
@@ -23,15 +27,16 @@ const readBobContextTokens = Effect.fn("readBobContextTokens")(function* (
     const sql = yield* SqlClient.SqlClient;
     // Give up at once on Bob's write locks; the next turn reads again.
     yield* sql.unsafe("PRAGMA busy_timeout = 0");
-    const rows = yield* sql.unsafe<{ readonly tokens: unknown }>(
-      `SELECT CASE WHEN json_valid(costs) THEN json_extract(costs, '$.contextTokens') END AS tokens
+    const rows = yield* sql.unsafe<{ readonly tokens: unknown; readonly size: unknown }>(
+      `SELECT CASE WHEN json_valid(costs) THEN json_extract(costs, '$.contextTokens') END AS tokens,
+         CASE WHEN json_valid(env) THEN json_extract(env, '$.model.contextWindow') END AS size
        FROM tasks WHERE id = ?`,
       [taskId],
     );
-    const tokens = rows[0]?.tokens;
-    return typeof tokens === "number" && Number.isSafeInteger(tokens) && tokens > 0
-      ? tokens
-      : undefined;
+    const used = positiveInteger(rows[0]?.tokens);
+    return used === undefined
+      ? undefined
+      : { used, size: positiveInteger(rows[0]?.size) ?? BOB_CONTEXT_WINDOW_TOKENS };
   }).pipe(
     Effect.provide(NodeSqliteClient.layer({ filename: databasePath, readonly: true })),
     Effect.catchCause(() => Effect.undefined),
@@ -55,12 +60,12 @@ export const withBobContextUsage = Effect.fn("withBobContextUsage")(function* (
   const reportContextUsage = Effect.gen(function* () {
     const id = yield* Ref.get(sessionId);
     if (id === undefined) return;
-    const used = yield* readBobContextTokens(databasePath, id);
-    if (used === undefined) return;
+    const context = yield* readBobContext(databasePath, id);
+    if (context === undefined) return;
     for (const handler of yield* Ref.get(handlers)) {
       yield* handler({
         sessionId: id,
-        update: { sessionUpdate: "usage_update", used, size: BOB_CONTEXT_WINDOW_TOKENS },
+        update: { sessionUpdate: "usage_update", ...context },
       });
     }
   }).pipe(Effect.ignore);

@@ -40,6 +40,7 @@ import { makeBobCommandOutputAccumulator } from "./commandOutput.ts";
 import { withBobContextUsage } from "./contextUsage.ts";
 import { bobElicitationForm } from "./elicitation.ts";
 import { bobPromptFailure, bobRequiresSignIn } from "./errors.ts";
+import { extractBobSubagentUpdate } from "./subagents.ts";
 
 const BOB_PROVIDER = ProviderDriverKind.make("bob");
 /** Reports what each Bob session start learned about sign-in. */
@@ -76,6 +77,8 @@ export function makeBobAcpAdapterFlavor(options: BobAdapterOptions): AcpAdapterF
     driver: BOB_PROVIDER,
     runtimeHarness: "Bob",
     capabilities: AcpProviderCapabilities,
+    // Every listed tool is paid for on each reply; T3's full list more than doubles Bob's context.
+    deferMcpTools: "proxy",
     makeRuntime: (runtimeInput) =>
       (options.makeRuntime ?? launchBob)(runtimeInput).pipe(
         Effect.flatMap((runtime) => withBobContextUsage(runtime, options.databasePath)),
@@ -107,6 +110,7 @@ export function makeBobAcpAdapterFlavor(options: BobAdapterOptions): AcpAdapterF
     promptFailure: bobPromptFailure,
     extractElicitationForm: bobElicitationForm,
     normalizeSessionUpdate: makeBobCommandOutputAccumulator(),
+    extractSubagentUpdate: extractBobSubagentUpdate,
     preferResumeSession: true,
     // Bob has no model choice (`session/set_model` is unsupported); its selection carries the mode.
     applyModelSelection: ({ runtime, modelSelection }) =>

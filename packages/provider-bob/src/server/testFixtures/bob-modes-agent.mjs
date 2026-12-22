@@ -1,7 +1,7 @@
-// Synthetic IBM Bob 2.1 ACP agent with modes `agent`, `plan` and `ask`; a resume or load reports
-// the saved mode (T3_BOB_MOCK_SAVED_MODE). T3_BOB_MOCK_DATABASE: each prompt saves the task's
-// context size. T3_BOB_MOCK_FAIL_FIRST_PROMPT: the first prompt fails like Bob, with this text
-// as `data.details`.
+// Synthetic IBM Bob 2.1 ACP agent. T3_BOB_MOCK_SAVED_MODE: the mode a resume or load reports.
+// T3_BOB_MOCK_DATABASE: each prompt saves the task's context size. T3_BOB_MOCK_FAIL_FIRST_PROMPT:
+// the first prompt fails like Bob, with this text as `data.details`. T3_BOB_MOCK_SUBAGENTS: each
+// prompt runs two parallel subagents, with frames shaped like Bob 2.1.0's.
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
 import * as NodeSqlite from "node:sqlite";
@@ -70,6 +70,38 @@ for await (const line of NodeReadline.createInterface({ input: process.stdin }))
           },
         });
         break;
+      }
+      if (process.env.T3_BOB_MOCK_SUBAGENTS) {
+        const update = (toolCallId, fields, sessionUpdate = "tool_call_update") =>
+          write({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate, toolCallId, ...fields } },
+          });
+        const files = ["b.txt", "missing.txt"];
+        for (const file of files) {
+          const description = `Read ${file}`;
+          update(
+            file,
+            {
+              title: `Running subagent: ${description}`,
+              kind: "other",
+              rawInput: { name: "explore", description },
+              locations: [],
+              status: "pending",
+            },
+            "tool_call",
+          );
+        }
+        for (const file of files) update(file, { status: "in_progress" });
+        for (const file of files) {
+          const result = `<task_result>\nAbout ${file}\n</task_result>`;
+          update(file, {
+            rawOutput: { result },
+            content: [{ type: "content", content: { type: "text", text: result } }],
+            status: "completed",
+          });
+        }
       }
       if (process.env.T3_BOB_MOCK_DATABASE) {
         const database = new NodeSqlite.DatabaseSync(process.env.T3_BOB_MOCK_DATABASE);
