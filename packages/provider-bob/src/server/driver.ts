@@ -194,6 +194,7 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
         Effect.map(stampIdentity),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),
+      awaitEnrichmentOnRefresh: true,
       enrichSnapshot: ({ settings, snapshot: current, publishSnapshot }) =>
         resolveMaintenance().pipe(
           Effect.flatMap((capabilities) =>
