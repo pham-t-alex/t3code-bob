@@ -2,7 +2,6 @@ import type { ServerTelemetryStatus } from "@t3tools/contracts/server";
 import {
   isTelemetryTierBelow,
   CLIENT_LABS_SETTING_KEYS,
-  isTelemetryTier,
   type TelemetryTier,
 } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
@@ -77,34 +76,15 @@ export const primaryTelemetryLockAtom = Atom.make(
   (get): PrimaryTelemetryLock | null => get(primaryLockStateAtom) ?? null,
 ).pipe(Atom.withLabel("web-primary-telemetry-lock"));
 
-// The lock level from the last session, for the time before the own computer reports again: a
-// saved remote computer can connect first. Storage can be blocked, which only drops this.
-const LOCK_TIER_KEY = "t3code:telemetry-primary-lock";
-const readStoredLockTier = (): TelemetryTier | undefined => {
-  try {
-    const stored = window.localStorage.getItem(LOCK_TIER_KEY);
-    return stored !== null && isTelemetryTier(stored) ? stored : undefined;
-  } catch {
-    return undefined;
-  }
-};
-const storeLockTier = (tier: TelemetryTier | undefined): void => {
-  try {
-    if (tier === undefined) window.localStorage.removeItem(LOCK_TIER_KEY);
-    else window.localStorage.setItem(LOCK_TIER_KEY, tier);
-  } catch {}
-};
-
 // The level the user chose for this device. A lock on its own computer caps what it sends: a
 // person who set DO_NOT_TRACK there does not expect this device to give its IDs to other
 // computers. The cap only lowers, and it is never saved as a choice.
 let chosenTier: TelemetryTier | null = null;
 const applyDeviceTier = () => {
   const state = appAtomRegistry.get(primaryLockStateAtom);
-  if (state !== undefined) storeLockTier(state?.status.effectiveTier);
-  // Fork: telemetry needs an opt-in, so stay off until this computer says it has one. With its
-  // local environment disabled, the desktop app never hears.
-  const lock = state === undefined ? (readStoredLockTier() ?? "off") : state?.status.effectiveTier;
+  // Fork: telemetry needs an opt-in, so stay off until this computer says it has one. Upstream
+  // trusts the last session's lock here, which can outlive the opt-in.
+  const lock = state === undefined ? "off" : state?.status.effectiveTier;
   setClientTelemetryTier(
     chosenTier !== null && lock !== undefined && isTelemetryTierBelow(lock, chosenTier)
       ? lock
