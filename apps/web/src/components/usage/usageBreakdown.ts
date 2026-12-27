@@ -101,6 +101,7 @@ export function tokenTypeSegments(tokens: UsageTokenTotals): readonly ShareSegme
       value: otherOutput,
       color: TYPE_COLORS.output,
     },
+    { label: msg("Other"), value: tokens.unsplitTokens ?? 0, color: TYPE_COLORS.other },
   ];
 }
 

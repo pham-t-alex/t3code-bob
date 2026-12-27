@@ -42,6 +42,17 @@ export class ManagedPolicyFileError extends Schema.TaggedError<ManagedPolicyFile
   }
 }
 
+// Fork: T3 Code Bob requires an administrator to opt in to these services.
+export const allowsManagedConnect = (document: ManagedPolicyDocument | undefined) =>
+  document?.limits?.connect === true && (document.limits.clients?.includes("remote") ?? true);
+
+export const allowsManagedTelemetry = (document: ManagedPolicyDocument | undefined) =>
+  document?.limits?.telemetry === true;
+
+/** Who locks telemetry off, for `resolveTelemetryStatus`; undefined once an administrator opts in. */
+export const managedTelemetryDeniedBy = (document: ManagedPolicyDocument | undefined) =>
+  allowsManagedTelemetry(document) ? undefined : (document?.organization ?? "T3 Code Bob");
+
 /** The system path an administrator deploys the policy to on `platform`. */
 export function managedPolicyPath(platform: NodeJS.Platform): string {
   switch (platform) {
@@ -146,7 +157,7 @@ const readRemotePolicy = Effect.fn("readRemotePolicy")(function* (
   // The desktop app keeps its own: it cannot run the server's `check`, and may run without a server.
   const savedPath = path.join(
     yield* HostProcess.HomeDirectory,
-    ".t3",
+    ".t3-bob", // Fork: kept apart from stock T3 Code's copy.
     `${check === undefined ? "desktop-" : ""}managed-policy.jwt`,
   );
   const verify = Effect.fnUntraced(function* (token: string) {

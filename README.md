@@ -1,27 +1,11 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+<!-- Fork: unofficial notice in place of upstream's logo, links and hero image; see FORK.md. -->
 
-<h1 align="center">T3 Code</h1>
+# IBM Bob fork of T3 Code (unofficial)
 
-<p align="center">The open-source control plane for coding agents.</p>
-
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
-
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+> [!IMPORTANT]
+> **This is an unofficial fork** based on the T3 Code source code. It adds support for IBM Bob. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. "T3 Code" and the T3 logos are trademarks of T3 Tools, Inc.
+>
+> This fork's builds are on its [releases page](https://github.com/pham-t-alex/t3code-bob/releases); see [FORK.md](./FORK.md) for how it differs. Official T3 Code is at [t3.codes](https://t3.codes) and [github.com/pingdotgg/t3code](https://github.com/pingdotgg/t3code). The rest of this README is upstream's description of T3 Code.
 
 T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
 

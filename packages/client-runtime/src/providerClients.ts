@@ -7,6 +7,8 @@ import { copilotClient } from "@t3tools/provider-copilot/client";
 import { cursorClient } from "@t3tools/provider-cursor/client";
 import { fxClient } from "@t3tools/provider-fx/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
+// Fork: IBM Bob provider.
+import { bobClient } from "@t3tools/provider-bob/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
 import { piClient } from "@t3tools/provider-pi/client";
@@ -71,6 +73,7 @@ export const providerClients = makeProviderClientRegistry([
     nativeCommandsShadowSkills: true,
   },
   kiroClient,
+  bobClient, // Fork: IBM Bob provider.
   museClient,
   piClient,
   acpRegistryClient,

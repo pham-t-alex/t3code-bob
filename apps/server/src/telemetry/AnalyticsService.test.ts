@@ -45,7 +45,8 @@ const decodeSentBatch = Schema.decodeSync(SentBatch);
 
 interface Harness {
   readonly env?: NodeJS.ProcessEnv;
-  readonly policy?: ManagedPolicyDocument;
+  /** Defaults to one that opts in to telemetry; null runs with none installed. */
+  readonly policy?: ManagedPolicyDocument | null;
   readonly settings?: Partial<Pick<Settings, "telemetryTier" | "telemetryTierUpdatedAt">>;
   /** The status the endpoint answers each send with, in order; the last one repeats. */
   readonly statuses?: ReadonlyArray<number>;
@@ -53,12 +54,18 @@ interface Harness {
   readonly holdFirstSend?: Effect.Effect<void>;
 }
 
+const optedIn = {
+  schemaVersion: 1,
+  organization: "Example Corp",
+  limits: { telemetry: true },
+} as const satisfies ManagedPolicyDocument;
+
 /** Runs `program` against the service and returns every batch it posted. */
 const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
-  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  { env = {}, policy = optedIn, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
 ) =>
   Effect.gen(function* () {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -88,7 +95,7 @@ const sentBy = <E>(
               Layer.succeed(HostProcess.Platform, "linux"),
               Layer.succeed(HostProcess.Architecture, "arm64"),
               Layer.succeed(HttpClient.HttpClient, client),
-              ManagedPolicy.layerTest(policy),
+              ManagedPolicy.layerTest(policy ?? undefined),
               ServerSettings.layerTest(settings),
             ),
           ),
@@ -462,6 +469,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         policy: { schemaVersion: 1, organization: "Example Corp", limits: { telemetry: false } },
       });
       assert.deepEqual(denied, []);
+      const unmanaged = yield* sentBy(record, {
+        env: { T3CODE_TELEMETRY_TIER: "full" },
+        policy: null,
+      });
+      assert.deepEqual(unmanaged, []);
       const ci = yield* sentBy(record, { env: { CI: "true" } });
       assert.deepEqual(ci, []);
       assert.lengthOf(
@@ -498,7 +510,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
                 HttpClient.HttpClient,
                 HttpClient.make(() => Effect.never),
               ),
-              ManagedPolicy.layerTest(),
+              ManagedPolicy.layerTest(optedIn),
             ),
           ),
         ),

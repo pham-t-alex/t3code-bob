@@ -37,9 +37,10 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
       return yield* ManagedPolicy.load(file);
     }).pipe(Effect.scoped);
 
-  it.effect("means no policy when the file is missing", () =>
+  it.effect("reports no installed policy when the file is missing", () =>
     Effect.gen(function* () {
       const policy = yield* loadFrom(undefined);
+      assert.isUndefined(policy.document);
       assert.isUndefined(policy.summary);
     }),
   );
@@ -66,7 +67,7 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         organization: "Example Corp",
         supportUrl: "https://it.example/t3",
         lockedSettings: ["storageCleanup.logsAfterDays", "simlockDeviceHosts"],
-        limits: { linkedEnvironments: false, mcpGateway: false },
+        limits: { linkedEnvironments: false, mcpGateway: false, connect: false, telemetry: false },
       });
     }),
   );
@@ -136,13 +137,13 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         }),
       );
       assert.deepEqual(policy.summary?.limits, {
+        connect: false,
         webhookTasks: false,
         telemetry: true,
         previewTunnel: false,
       });
       assert.equal(ManagedPolicy.deniedBy(policy, "webhookTasks"), "Example Corp");
       assert.equal(ManagedPolicy.deniedBy(policy, "previewTunnel"), "Example Corp");
-      assert.isUndefined(ManagedPolicy.deniedBy(policy, "telemetry"));
     }),
   );
 
@@ -255,7 +256,11 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         }),
       );
       const { providers, ...limits } = policy.summary?.limits ?? {};
-      assert.deepEqual(limits, { maxRuntimeMode: "auto-accept-edits" });
+      assert.deepEqual(limits, {
+        maxRuntimeMode: "auto-accept-edits",
+        connect: false,
+        telemetry: false,
+      });
       // Under a ceiling, each driver's launch configuration is the administrator's.
       assert.deepEqual(providers?.lockedInstanceFields?.[ProviderDriverKind.make("claudeAgent")], [
         "config.binaryPath",
@@ -449,6 +454,8 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         }),
       );
       assert.deepEqual<unknown>(policy.summary?.limits, {
+        connect: false,
+        telemetry: false,
         providers: {
           allowedDrivers: ["claudeAgent", "codex"],
           lockedInstanceFields: {
@@ -505,7 +512,11 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
         };
         const policy = yield* loadFrom(JSON.stringify({ ...base, limits: { updates } }));
         const { feedUrl: _feedUrl, ...clientUpdates } = updates;
-        assert.deepEqual(policy.summary?.limits, { updates: clientUpdates });
+        assert.deepEqual(policy.summary?.limits, {
+          updates: clientUpdates,
+          connect: false,
+          telemetry: false,
+        });
         for (const invalid of [
           { mode: "auto", feedUrl: "http://updates.example/t3" },
           { mode: "manual" },

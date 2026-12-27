@@ -16,6 +16,7 @@ import {
   collectLimitNotices,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
+import { totalTokens } from "@t3tools/provider-core/server/usage";
 import { CacheSavings } from "@t3tools/shared/usageMerge";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
@@ -129,6 +130,7 @@ function usageReport(name: "tokens" | "cost", summary: UsageSummary) {
     cacheCreationTokens: 0,
     outputTokens: 0,
     reasoningTokens: 0,
+    unsplitTokens: 0,
   };
   for (const bucket of summary.buckets) {
     totals.uncachedInputTokens += bucket.totals.uncachedInputTokens;
@@ -136,15 +138,12 @@ function usageReport(name: "tokens" | "cost", summary: UsageSummary) {
     totals.cacheCreationTokens += bucket.totals.cacheCreationTokens;
     totals.outputTokens += bucket.totals.outputTokens;
     totals.reasoningTokens += bucket.totals.reasoningTokens;
+    totals.unsplitTokens += bucket.totals.unsplitTokens ?? 0;
   }
   return {
     ...summary,
     totals,
-    totalTokens:
-      totals.uncachedInputTokens +
-      totals.cachedInputTokens +
-      totals.cacheCreationTokens +
-      totals.outputTokens,
+    totalTokens: totalTokens(totals),
   };
 }
 

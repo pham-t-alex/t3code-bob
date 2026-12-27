@@ -192,6 +192,20 @@ describe("UsageAggregator", () => {
       pricedCachedInputTokens: 1000,
       cacheSavingsUsd: expect.closeTo(0.009),
     });
+    const totalOnly = {
+      uncachedInputTokens: 0,
+      cachedInputTokens: 0,
+      cacheCreationTokens: 0,
+      outputTokens: 0,
+      reasoningTokens: 0,
+      unsplitTokens: 700,
+    };
+    const unsplit = aggregate([
+      record({ model: "kimi-k3", totals: totalOnly }),
+      record({ model: "kimi-k3", totals: totalOnly }),
+    ]);
+    expect(unsplit.buckets[0]?.totals.unsplitTokens).toBe(1400);
+    expect(unsplit.buckets[0]?.unpricedTokens).toBe(1400);
   });
 
   it("folds a mapped model into its target and prices it there", () => {

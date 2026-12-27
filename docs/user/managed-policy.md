@@ -45,6 +45,27 @@ Use **one** source per machine (having both a native policy and a policy file pr
 - **Windows GPO**: Generate `windows/t3code.admx` and `windows/en-US/t3code.adml` with `t3 policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → T3 Code**, set **Organization**, run `gpupdate /target:computer /force`, and restart T3 Code.
 - **Windows registry**: Set `Policy` (`REG_SZ`) to single-line JSON (do not mix with GPO template values).
 
+## T3 Code Bob opt-in
+
+T3 Code Bob keeps T3 Connect, product usage data, and T3 Code relay tracing off unless an administrator opts in. Add `"connect": true` or `"telemetry": true` under `limits` in the machine policy, then restart the app or service. Each limit can be set independently. To opt in to both on macOS, use a device profile for `com.t3tools.t3code` or put this JSON in `/Library/Application Support/T3Code/policy.json`.
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Example Corp",
+  "limits": {
+    "connect": true,
+    "telemetry": true
+  }
+}
+```
+
+Bob desktop needs the Connect opt-in to sign in to T3 Connect, including when connecting to other hosts. To expose the local host, sign in and [turn on Connect](./remote-access.md#t3-connect-recommended). Connect also requires remote clients to be allowed. Direct LAN and Tailscale connections follow the client policy. The telemetry opt-out environment variables still take precedence after a telemetry opt-in.
+
+On a Mac with both editions installed, stock T3 Code also reads this machine policy.
+
+A host with a previous T3 Connect link signs out its Connect-paired sessions and clears the link at startup if Connect is disallowed. Enable it and link the host again to restore Connect access.
+
 ## Host the policy remotely
 
 Deploy a pointer once, then change the policy by replacing one file on a web server:
@@ -147,7 +168,7 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 
 ### Providers
 
-- `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `githubCopilot`, `antigravity`, `fx`, `kiro`, `pi`, `muse`, `acpRegistry`).
+- `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `githubCopilot`, `antigravity`, `fx`, `kiro`, `bob`, `pi`, `muse`, `acpRegistry`).
 - `providers.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., Bedrock/gateway env vars, `binaryPath`, `launchArgs`). Locking `codex` (or using `maxRuntimeMode`) disables ChatGPT-managed Codex; locking `opencode` disables external `serverUrl`.
 
 ### Updates

@@ -988,6 +988,7 @@ export const make = Effect.gen(function* () {
     );
   };
 
+  const connectAllowed = ManagedLimits.allowsConnect(managedPolicy);
   const getSessionState: EnvironmentAuth["Service"]["getSessionState"] = (request) =>
     authenticateRequest(request).pipe(
       Effect.map(
@@ -995,6 +996,7 @@ export const make = Effect.gen(function* () {
           ({
             authenticated: true,
             auth: descriptor,
+            connectAllowed,
             ...authScopeResponse(session.scopes),
             sessionMethod: session.method,
             sessionId: session.sessionId,
@@ -1005,6 +1007,7 @@ export const make = Effect.gen(function* () {
         Effect.succeed({
           authenticated: false,
           auth: descriptor,
+          connectAllowed,
         } satisfies AuthSessionState),
       ),
       Effect.withSpan("EnvironmentAuth.getSessionState"),

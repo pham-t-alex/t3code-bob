@@ -4,6 +4,8 @@ Choose **Off**, **Minimal** (the default), or **Full** for telemetry. Usage even
 
 Change the level in **Settings → General → Privacy & telemetry** in the web and desktop apps. Settings lists a computer only when its level differs from this device. The mobile app has no level: the computer a phone is connected to sends the usage events, at that computer's level.
 
+T3 Code Bob keeps telemetry **Off** and locked until an administrator sets [`limits.telemetry: true`](./managed-policy.md#t3-code-bob-opt-in). The levels and opt-outs below apply after that opt-in.
+
 ## Levels
 
 - **Minimal** sends [individual usage events](#what-minimal-sends) with hashed IDs. [T3 Connect diagnostics](#separate-diagnostics) are also on.
@@ -39,7 +41,7 @@ Each event has its own ID and timestamp. Minimal omits custom model names. No le
 
 Usage events use pseudonymous IDs.
 
-- **Install ID.** When telemetry is enabled, each server or desktop install creates a random ID in the `anonymous-id` file in its state directory (`~/.t3/userdata/anonymous-id` by default). Events carry a SHA-256 hash of it. Anyone with the raw ID and the stored events can match them.
+- **Install ID.** When telemetry is enabled, each server or desktop install creates a random ID in the `anonymous-id` file in its state directory (`~/.t3-bob/userdata/anonymous-id` by default). Events carry a SHA-256 hash of it. Anyone with the raw ID and the stored events can match them.
 - **Device and account IDs.** As a client connects, it can give the host hashes of a random device ID and the signed-in T3 Connect account ID. The web and desktop apps do this only when their telemetry is on. The mobile app always does, and the host sends them on only at Minimal or Full. A host can also read its own linked account. The host sends these hashes to ingest only in a link event. Ingest replaces each with a keyed hash before storing or forwarding the event.
 
 These IDs let us estimate how many people use T3 Code across devices. They link usage events from one install over time. T3 Code does not use your Claude, OpenAI, or other provider account to identify you.

@@ -1,6 +1,7 @@
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import type { TelemetryTier } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { allowsManagedTelemetry } from "@t3tools/shared/managedPolicyFile";
 import {
   nodeProcessRuntimeAttributes,
   processServiceInstanceId,
@@ -27,7 +28,7 @@ export const allowedFor = (
   policy: ManagedPolicySummary | undefined,
   configuredTier?: TelemetryTier,
 ) =>
-  policy?.limits?.telemetry !== false &&
+  policy?.limits?.telemetry === true &&
   env.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING !== "1" &&
   isRelayTracingEnabled(env, { configuredTier });
 
@@ -66,14 +67,14 @@ export const relayLayer = <E, R>(
       const environment = yield* HostProcess.Environment;
       let configuredTier: TelemetryTier = "off";
       const consent = RelayTracing.makeConsent(() =>
-        allowedFor(environment, undefined, configuredTier),
+        allowedFor(environment, policy.summary, configuredTier),
       );
       yield* savedTier((tier) => {
         configuredTier = tier;
         consent.update();
       });
       return RelayTracing.layer(
-        ManagedPolicy.deniedBy(policy, "telemetry") === undefined ? tracingConfig : null,
+        allowsManagedTelemetry(policy.document) ? tracingConfig : null,
         // Never the operator's own `service.instance.id`: it names their machine for their receiver.
         { ...resource, serviceInstanceId: processServiceInstanceId() },
         { consent },

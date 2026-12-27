@@ -1,5 +1,6 @@
 // T3 ingest retains events and deduplicates retries by UUID.
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { managedTelemetryDeniedBy } from "@t3tools/shared/managedPolicyFile";
 import { resolveTelemetryStatus } from "@t3tools/shared/otelEnvironment";
 import { hashTelemetryId } from "@t3tools/shared/telemetryId";
 import { scrubErrorTag, scrubModelId } from "@t3tools/shared/telemetryScrub";
@@ -221,8 +222,8 @@ export const make = Effect.gen(function* () {
   const telemetryConfig = yield* TelemetryEnvConfig;
   // Desktop shell discovery updates this record in place, so it is read again for each status.
   const hostEnvironment = yield* HostProcess.Environment;
-  // A managed policy can switch analytics off over the environment, never on.
-  const deniedByPolicy = ManagedPolicy.deniedBy(yield* ManagedPolicy.ManagedPolicy, "telemetry");
+  // Fork: only a managed policy can allow telemetry; without its opt-in the tier is locked off.
+  const deniedByPolicy = managedTelemetryDeniedBy((yield* ManagedPolicy.ManagedPolicy).document);
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   // A saved choice that cannot be read never turns telemetry on.
   const readSavedTier = Option.match(settings, {

@@ -91,7 +91,13 @@ const makeEndpointRuntimeLayer = (appliedConfigs: Array<unknown>) =>
     }),
   );
 
-const makeBaseLayer = (policy?: ManagedPolicyDocument) => {
+const makeBaseLayer = (
+  policy: ManagedPolicyDocument = {
+    schemaVersion: 1,
+    organization: "Example Corp",
+    limits: { connect: true },
+  },
+) => {
   const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-cloud-link-" }).pipe(
     Layer.provide(NodeServices.layer),
   );

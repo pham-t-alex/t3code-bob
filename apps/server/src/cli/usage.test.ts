@@ -61,6 +61,7 @@ const summary: UsageSummary = {
         cacheCreationTokens: 5,
         outputTokens: 8,
         reasoningTokens: 3,
+        unsplitTokens: 7,
       },
       costUsd: 0,
       cacheSavingsUsd: 0,
@@ -423,7 +424,7 @@ describe("t3 usage", () => {
         "2026-09-26",
       ]);
       const output = yield* decodeTokens((yield* TestConsole.logLines).join("\n"));
-      assert.equal(output.totalTokens, 43);
+      assert.equal(output.totalTokens, 50);
       assert.deepEqual(
         sessions.map((session) => session.scopes),
         [[AuthDiagnosticsReadScope]],

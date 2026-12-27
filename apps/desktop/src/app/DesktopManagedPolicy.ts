@@ -9,10 +9,13 @@ import {
   layerWindowsRegistry,
   ManagedPolicyFileError,
   readManagedPolicy,
+  readManagedPolicyFile,
 } from "@t3tools/shared/managedPolicyFile";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Electron from "electron";
@@ -44,9 +47,21 @@ const layerSystemHttpClient = FetchHttpClient.layer.pipe(
 export const layer = Layer.effect(
   DesktopManagedPolicy,
   Effect.gen(function* () {
-    const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
+    const { platform, isDevelopment, isPackaged } = yield* DesktopEnvironment.DesktopEnvironment;
+    const devPath =
+      isDevelopment && !isPackaged
+        ? yield* Config.option(Config.String("T3CODE_DEV_MANAGED_POLICY_PATH")).pipe(
+            Effect.orElseSucceed(() => Option.none<string>()),
+          )
+        : Option.none<string>();
     const read = yield* Effect.cached(
-      readManagedPolicy(platform).pipe(
+      Option.match(devPath, {
+        onNone: () => readManagedPolicy(platform),
+        onSome: (source) =>
+          readManagedPolicyFile(source).pipe(
+            Effect.map((document) => (document === undefined ? undefined : { source, document })),
+          ),
+      }).pipe(
         Effect.provideContext(
           yield* Effect.context<Effect.Services<ReturnType<typeof readManagedPolicy>>>(),
         ),

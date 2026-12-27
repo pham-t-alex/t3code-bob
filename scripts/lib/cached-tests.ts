@@ -84,6 +84,7 @@ const rootConfigTestPackages = new Set([
   "packages/contracts",
   "packages/effect-acp",
   "packages/provider-acp",
+  "packages/provider-bob",
   "packages/provider-core",
   "packages/provider-cursor",
   "packages/provider-fx",
