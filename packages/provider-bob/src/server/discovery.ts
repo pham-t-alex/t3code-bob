@@ -1,4 +1,4 @@
-import type { ServerProviderSlashCommand } from "@t3tools/contracts";
+import type { ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

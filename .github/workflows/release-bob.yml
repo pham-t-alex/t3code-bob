@@ -88,6 +88,8 @@ jobs:
           path: |
             apps/server/dist
             apps/desktop/dist-electron
+            !apps/server/dist/client/**/*.map
+            !apps/desktop/dist-electron/**/*.map
           if-no-files-found: error
           retention-days: 1
 
@@ -113,7 +115,6 @@ jobs:
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
       cli_archive: true
-      save_pnpm_store: false
 
   # Desktop only: Node single-executables do not run on Intel Macs, so no server archive.
   desktop_mac_x64:
@@ -139,7 +140,6 @@ jobs:
       rust_target: x86_64-apple-darwin
       resource_key: darwin-x64
       cli_archive: false
-      save_pnpm_store: true
 
   # Built for the server archive; the Linux desktop packages are not published,
   # since they clash with stock T3 Code's (see FORK.md).
@@ -164,7 +164,6 @@ jobs:
       rust_target: x86_64-unknown-linux-gnu
       resource_key: linux-x64
       cli_archive: true
-      save_pnpm_store: true
 
   linux_arm64:
     name: Linux arm64
@@ -187,7 +186,6 @@ jobs:
       rust_target: aarch64-unknown-linux-gnu
       resource_key: linux-arm64
       cli_archive: true
-      save_pnpm_store: true
 
   release:
     name: Publish GitHub Release

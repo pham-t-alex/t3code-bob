@@ -1,4 +1,4 @@
-import type { RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 /** Bob has no edits-only approval mode, so T3 offers Supervised and Full access. */
 export const BOB_SUPPORTED_RUNTIME_MODES = [

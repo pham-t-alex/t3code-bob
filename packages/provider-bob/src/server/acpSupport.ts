@@ -1,12 +1,8 @@
 import type * as EffectAcpSchema from "effect-acp/compat";
-import {
-  type ModelSelection,
-  type ProviderApprovalOption,
-  type ProviderInstanceId,
-  ProviderSetupError,
-  type RuntimeMode,
-} from "@t3tools/contracts";
-import type * as SecureRandom from "effect/crypto/SecureRandom";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderApprovalOption, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
@@ -209,7 +205,7 @@ export const makeBobAcpRuntime = Effect.fn("BobAcpSupport.makeBobAcpRuntime")(fu
 ): Effect.fn.Return<
   AcpSessionRuntime.AcpSessionRuntime["Service"],
   EffectAcpErrors.AcpError,
-  ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
+  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > {
   const { settings, autoApprove, logLoginUrl, environment, ...runtimeOptions } = input;
   const context = yield* Layer.build(

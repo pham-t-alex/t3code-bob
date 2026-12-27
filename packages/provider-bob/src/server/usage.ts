@@ -1,4 +1,4 @@
-import type { ServerProviderUsageLimits } from "@t3tools/contracts";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import type { ProviderUsageReader, UsageRecord } from "@t3tools/provider-core/server/usage";
 import {
   clampPercent,

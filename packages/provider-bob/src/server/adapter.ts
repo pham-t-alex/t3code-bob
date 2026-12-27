@@ -1,6 +1,6 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -138,16 +138,21 @@ export const makeBobAdapterDriver = (
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
       const path = yield* Path.Path;
+      const environment = yield* mergeProviderInstanceEnvironment(
+        input.environment,
+        hostEnvironment,
+      );
       return yield* makeAcpAdapter({
         instanceId: input.instanceId,
         flavor: makeBobAcpAdapterFlavor({
           instanceId: input.instanceId,
           settings: { ...input.config, enabled: input.enabled },
-          environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+          environment,
           signIn,
           databasePath: path.join(yield* HostProcess.HomeDirectory, ".bob", "db", "bob.db"),
         }),
         selfInvocation: yield* resolveSelfInvocation(),
+        environment,
         nativeLogging: (threadId) =>
           makeNativeLogger({
             nativeEventLogger: providerEventLoggers.native,

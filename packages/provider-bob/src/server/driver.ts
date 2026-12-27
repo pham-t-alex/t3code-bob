@@ -1,4 +1,5 @@
-import { ProviderDriverKind, TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -267,6 +268,7 @@ export const BobDriver: ProviderDriver<BobSettings, BobDriverEnv, BobUsageReader
       accentColor,
       enabled,
       snapshot,
+      listsWorkspaceModels: true,
       // A project's `.bob` folder adds its own skills and custom modes to the global ones.
       snapshotForCwd: (cwd) =>
         !effectiveConfig.enabled

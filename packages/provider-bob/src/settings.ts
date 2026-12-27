@@ -1,8 +1,5 @@
-import {
-  makeBinaryPathSetting,
-  makeProviderSettingsSchema,
-  TrimmedString,
-} from "@t3tools/contracts";
+import { TrimmedString } from "@t3tools/contracts/baseSchemas";
+import { makeBinaryPathSetting, makeProviderSettingsSchema } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -15,7 +12,8 @@ export const BobSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("bob").pipe(
       Schema.annotateKey({
-        title: "Binary path",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "bob", clearWhenEmpty: "omit" },
       }),
     ),

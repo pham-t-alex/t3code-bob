@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { defineProviderClient } from "@t3tools/provider-core/client";
 
 import { BobSettings } from "./settings.ts";
@@ -21,15 +21,14 @@ export const bobClient = defineProviderClient({
   featured: false,
   acpRegistryAgentIds: ["bob"],
   settingsSchema: BobSettings,
-  environmentFields: [
-    {
-      name: "BOB_API_KEY",
-      label: "Bob API key",
-      description: "Optional. Signs in without SSO.",
-      placeholder: "Paste API key",
-      sensitive: true,
-    },
-  ],
+  signInKey: {
+    name: "BOB_API_KEY",
+    label: "API key",
+    description: "Signs in without SSO.",
+    placeholder: "Paste API key",
+    action: "Use API key",
+    choice: "Sign in, or use an API key.",
+  },
   icon: {
     viewBox: "0 0 16 16",
     fill: { light: "#0F0F0F", dark: "#F5F5F5" },

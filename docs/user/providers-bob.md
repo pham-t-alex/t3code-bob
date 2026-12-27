@@ -5,8 +5,8 @@ Run [IBM Bob Shell](https://bob.ibm.com/docs/shell) in T3 Code with your Bob acc
 ## Set up Bob
 
 1. Install Bob Shell on the server machine: `npm install -g @ibm/bob`.
-2. Open **Settings → Providers**, enable **IBM Bob** (it is off by default), and refresh. Set **Binary path** if `bob` isn't on `PATH`.
-3. Sign in from Bob's provider settings, or set `BOB_API_KEY` in the instance's environment variables. If you already signed in with `bob` in a terminal, T3 Code uses that sign-in.
+2. Open **Settings → Providers**, enable **IBM Bob** (it is off by default), and refresh. Set **Command** if `bob` isn't on `PATH`.
+3. Sign in from Bob's provider settings, or choose **Use API key** there. If you already signed in with `bob` in a terminal, T3 Code uses that sign-in.
 
 On macOS and Windows, Bob opens the sign-in page in the server machine's own browser. On a Linux server, T3 Code shows the link instead. If the page can't load after you sign in on another device, copy its full address and paste it into T3 Code.
 
