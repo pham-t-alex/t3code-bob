@@ -24,7 +24,7 @@ Review every sync PR against this list: each item must survive the merge, and co
 
 **Enterprise defaults.** T3 Connect and T3 Code telemetry are off on a new or upgraded Bob host. Administrators can opt in to either through [managed policy](docs/user/managed-policy.md#t3-code-bob-opt-in).
 
-- Telemetry: `managedTelemetryDeniedBy` in `packages/shared/src/managedPolicyFile.ts` counts a host without that opt-in as locked off, so upstream's own status, notices and tiers show why. `AnalyticsService.ts` passes it to `resolveTelemetryStatus`, and `relayTracing.ts` asks `allowedFor` with the policy. A new upstream caller that reads only `limits.telemetry`, or passes no policy, is a merge finding.
+- Telemetry: `managedTelemetryDeniedBy` in `packages/shared/src/managedPolicyFile.ts` counts a host without that opt-in as locked off, so upstream's own status, notices and tiers show why. `AnalyticsService.ts` passes it to `resolveTelemetryStatus`, and `relayTracing.ts` asks `allowedFor` with the policy. `apps/web/src/lib/telemetryFleet.ts` keeps a client off until its own computer reports, and About (`SettingsPanels.tsx`) shows the lock. A new upstream caller that reads only `limits.telemetry`, or passes no policy, is a merge finding.
 
 **Install identity.** The fork installs beside stock T3 Code without sharing data.
 

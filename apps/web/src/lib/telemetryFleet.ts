@@ -102,7 +102,9 @@ let chosenTier: TelemetryTier | null = null;
 const applyDeviceTier = () => {
   const state = appAtomRegistry.get(primaryLockStateAtom);
   if (state !== undefined) storeLockTier(state?.status.effectiveTier);
-  const lock = state === undefined ? readStoredLockTier() : state?.status.effectiveTier;
+  // Fork: telemetry needs an opt-in, so stay off until this computer says it has one. With its
+  // local environment disabled, the desktop app never hears.
+  const lock = state === undefined ? (readStoredLockTier() ?? "off") : state?.status.effectiveTier;
   setClientTelemetryTier(
     chosenTier !== null && lock !== undefined && isTelemetryTierBelow(lock, chosenTier)
       ? lock
